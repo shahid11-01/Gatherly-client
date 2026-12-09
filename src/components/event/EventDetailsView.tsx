@@ -1,0 +1,91 @@
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import { ReactNode } from "react";
+import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+
+import { Colors } from "@/src/theme/colors";
+import { Spacing } from "@/src/theme/spacing";
+import { EventResponse } from "@/src/types/event";
+
+interface EventDetailsViewProps {
+    event: EventResponse;
+    isHost?: boolean;
+    //pinned below the scroll area (e.g. the join button)
+    footer?: ReactNode;
+}
+
+//shared body of EventDetailScreen and HostedEventScreen
+export default function EventDetailsView({ event, isHost = false, footer }: EventDetailsViewProps) {
+    const navigation = useNavigation();
+
+    const filled = event.participantCount ?? 0;
+    const max = event.maxParticipants;
+    const pct = max ? Math.min(100, (filled / max) * 100) : 0;
+    const left = Math.max(0, max - filled);
+    const hero = event.imageUrls?.[0];
+
+    return (
+        <View style={styles.container}>
+            <ScrollView>
+                <View>
+                    {hero
+                        ? <Image source={{ uri: hero }} style={styles.hero} />
+                        : <View style={[styles.hero, styles.heroPlaceholder]} />}
+                    <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
+                        <Ionicons name="arrow-back" size={22} color={Colors.light.white} />
+                    </TouchableOpacity>
+                </View>
+
+                <View style={{ padding: Spacing.lg }}>
+                    <Text style={styles.category}>{event.category}</Text>
+                    <Text style={styles.title}>{event.title}</Text>
+
+                    <Text style={styles.hostLabel}>HOSTED BY</Text>
+                    <Text style={styles.hostName}>{event.hostName}{isHost ? " (You)" : ""}</Text>
+
+                    <View style={styles.infoRow}>
+                        <View style={styles.infoBox}>
+                            <Text style={styles.infoLabel}>START DATE</Text>
+                            <Text style={styles.infoValue}>{new Date(event.startDate).toLocaleString()}</Text>
+                            <Text style={styles.infoLabel}>END DATE</Text>
+                            <Text style={styles.infoValue}>{new Date(event.endDate).toLocaleString()}</Text>
+                        </View>
+                    </View>
+
+                    <Text style={styles.description}>{event.description}</Text>
+
+                    <View style={styles.participantsBox}>
+                        <Text style={styles.infoLabel}>PARTICIPANTS</Text>
+                        <Text style={styles.spots}>{filled} / {max} spots filled</Text>
+                        <View style={styles.progressTrack}>
+                            <View style={[styles.progressFill, { width: `${pct}%` }]} />
+                        </View>
+                        <Text style={styles.left}>{left} left</Text>
+                    </View>
+                </View>
+            </ScrollView>
+            {footer}
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: { flex: 1, backgroundColor: Colors.light.background },
+    hero: { width: "100%", height: 240 },
+    heroPlaceholder: { backgroundColor: Colors.light.border },
+    back: { position: "absolute", top: 40, left: 16, backgroundColor: "rgba(0,0,0,0.4)", borderRadius: 20, padding: 8 },
+    category: { color: Colors.light.primary, fontWeight: "700" },
+    title: { fontSize: 24, fontWeight: "800", marginVertical: 6 },
+    hostLabel: { color: Colors.light.muted, fontSize: 11, marginTop: 12 },
+    hostName: { fontSize: 16, fontWeight: "700" },
+    infoRow: { flexDirection: "row", marginTop: 16, gap: 12 },
+    infoBox: { flex: 1, backgroundColor: Colors.light.background, borderRadius: 12, padding: 12 },
+    infoLabel: { color: Colors.light.label, fontSize: 14 },
+    infoValue: { fontWeight: "700", marginTop: 4 },
+    description: { color: Colors.light.textBody, marginTop: 16, lineHeight: 20 },
+    participantsBox: { backgroundColor: Colors.light.background, borderRadius: 12, padding: 14, marginTop: 16 },
+    spots: { fontWeight: "700", marginTop: 4 },
+    progressTrack: { height: 8, backgroundColor: Colors.light.border, borderRadius: 4, marginTop: 8, overflow: "hidden" },
+    progressFill: { height: "100%", backgroundColor: Colors.light.primary },
+    left: { color: Colors.light.primary, fontSize: 12, marginTop: 6, textAlign: "right" },
+});

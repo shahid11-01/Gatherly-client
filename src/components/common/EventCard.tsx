@@ -2,13 +2,9 @@ import { Ionicons } from "@expo/vector-icons";
 import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import { Colors } from "@/src/theme/colors";
-import { EventCategory, EventResponse } from "@/src/types/event";
+import { CATEGORY_LABELS } from "@/src/constants/categories";
+import { EventResponse } from "@/src/types/event";
 
-const CATEGORY_LABELS: Record<EventCategory, string> = {
-    MUSIC: "Music", SPORTS: "Sports", OUTDOOR: "Outdoors", TECH: "Tech",
-    FOOD_AND_DRINK: "Food", ARTS: "Art", GAMING: "Gaming", COOKING: "Cooking",
-    EDUCATION: "Education", OTHER: "Other",
-};
 
 function formatDate(iso: string) {
     const d = new Date(iso);
@@ -58,7 +54,7 @@ export default function EventCard({ event, variant = "list", onPress }: Props) {
                 <Text style={styles.listMeta}>{formatDate(event.startDate)}</Text>
             </View>
             <View style={styles.countBox}>
-                <Ionicons name="people-outline" size={14} color="#64748b" />
+                <Ionicons name="people-outline" size={14} color={Colors.light.textSecondary} />
                 <Text style={styles.countText}>{event.participantCount}/{event.maxParticipants}</Text>
             </View>
         </TouchableOpacity>
@@ -77,22 +73,22 @@ const styles = StyleSheet.create({
         alignSelf: "flex-start", backgroundColor: Colors.light.primary,
         paddingHorizontal: 10, paddingVertical: 3, borderRadius: 8, marginBottom: 6,
     },
-    badgeText: { color: "#fff", fontSize: 11, fontWeight: "700" },
-    featuredTitle: { color: "#fff", fontSize: 16, fontWeight: "700" },
-    featuredMeta: { color: "#e2e8f0", fontSize: 12, marginTop: 2 },
+    badgeText: { color: Colors.light.white, fontSize: 11, fontWeight: "700" },
+    featuredTitle: { color: Colors.light.white, fontSize: 16, fontWeight: "700" },
+    featuredMeta: { color: Colors.light.border, fontSize: 12, marginTop: 2 },
 
     // List row
     listCard: {
-        flexDirection: "row", alignItems: "center", backgroundColor: "#fff",
+        flexDirection: "row", alignItems: "center", backgroundColor: Colors.light.white,
         borderRadius: 14, padding: 10, marginBottom: 12, gap: 12,
-        shadowColor: "#000", shadowOpacity: 0.05, shadowRadius: 6, elevation: 2,
+        shadowColor: Colors.light.black, shadowOpacity: 0.05, shadowRadius: 6, elevation: 2,
     },
     listImage: { width: 64, height: 64, borderRadius: 10 },
     listCategory: { color: Colors.light.primary, fontSize: 12, fontWeight: "600" },
     listTitle: { fontSize: 15, fontWeight: "700", marginVertical: 2 },
-    listMeta: { color: "#64748b", fontSize: 12 },
+    listMeta: { color: Colors.light.textSecondary, fontSize: 12 },
     countBox: { flexDirection: "row", alignItems: "center", gap: 4 },
-    countText: { color: "#64748b", fontSize: 12 },
+    countText: { color: Colors.light.textSecondary, fontSize: 12 },
 
-    placeholder: { backgroundColor: "#e2e8f0" },
+    placeholder: { backgroundColor: Colors.light.border },
 });

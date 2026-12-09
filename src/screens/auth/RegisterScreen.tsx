@@ -3,8 +3,10 @@ import Checkbox from "@/src/components/form/Checkbox";
 import InputField from "@/src/components/form/InputField";
 import PasswordInput from "@/src/components/form/PasswordInput";
 import PrimaryButton from "@/src/components/ui/PrimaryButton";
+import { getErrorMessage } from "@/src/api/errors";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLanguage } from "@/src/context/LangaugeContext";
+import { translate } from "@/src/localization";
 import { Colors } from "@/src/theme/colors";
 import { Fonts } from "@/src/theme/font";
 import { Spacing } from "@/src/theme/spacing";
@@ -29,18 +31,15 @@ export default function RegisterScreen() {
 
     const handleRegister = async () => {
         const error = validateRegister(name, email, userPhone, password, checked);
-        if (error) { alert(error); return; }
+        if (error) { alert(translate(t, error)); return; }
 
         try {
             await register(name, email, userPhone, password);
             alert(t.registerSuccess);            // ✅ success
             navigation.navigate("Login");        // ✅ go to login
-        } catch (error: any) {
+        } catch (error) {
             // shows "이미 사용중인 이메일" (duplicate) or any backend message
-            const msg = error?.response?.data?.message
-                     ?? error?.response?.data
-                     ?? t.registerFailed;
-            alert(msg);
+            alert(getErrorMessage(error, t.registerFailed));
         }
     };
 
@@ -65,11 +64,11 @@ export default function RegisterScreen() {
                     keyboardType="email-address"
                 />
                 <InputField
-                    label={t.phone ?? "Phone"}
+                    label={t.phone}
                     placeholder="010-1234-5678"
                     value={userPhone}
                     onChangeText={setUserPhone}
-                    keyboardType={"phone-pad" as any}
+                    keyboardType="phone-pad"
                 />
                 <PasswordInput value={password} onChangeText={setPassword} />
                 <Checkbox

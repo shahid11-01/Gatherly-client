@@ -1,13 +1,16 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
     ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { getErrorMessage, logError } from "@/src/api/errors";
 import EventCard from "@/src/components/common/EventCard";
+import ErrorState from "@/src/components/ui/ErrorState";
+import { EVENT_CATEGORIES } from "@/src/constants/categories";
 import { useAuth } from "@/src/context/AuthContext";
 import * as eventService from "@/src/services/eventService";
 import { Colors } from "@/src/theme/colors";
@@ -15,15 +18,10 @@ import { Spacing } from "@/src/theme/spacing";
 import { EventCategory, EventResponse } from "@/src/types/event";
 import { AppStackParamList } from "@/src/types/navigation";
 
+//"All" + the first seven categories
 const CATEGORIES: { label: string; value: EventCategory | null }[] = [
     { label: "All", value: null },
-    { label: "Tech", value: "TECH" },
-    { label: "Outdoors", value: "OUTDOOR" },
-    { label: "Music", value: "MUSIC" },
-    { label: "Food", value: "FOOD_AND_DRINK" },
-    { label: "Art", value: "ARTS" },
-    { label: "Sports", value: "SPORTS" },
-    { label: "Gaming", value: "GAMING" },
+    ...EVENT_CATEGORIES.slice(0, 7),
 ];
 
 export default function HomeScreen() {
@@ -34,14 +32,42 @@ export default function HomeScreen() {
     const [nearby, setNearby] = useState<EventResponse[]>([]);
     const [selected, setSelected] = useState<EventCategory | null>(null);
     const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
 
     // search
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<EventResponse[]>([]);
     const [searching, setSearching] = useState(false);
+    const [searchError, setSearchError] = useState<string | null>(null);
 
-    useEffect(() => { loadFeatured(); }, []);
-    useEffect(() => { loadNearby(selected); }, [selected]);
+    const loadFeatured = useCallback(async () => {
+        try {
+            const res = await eventService.getFeatured(0);
+            setFeatured(res.events);
+        } catch (e) {
+            //featured is optional: the section simply stays empty
+            logError("featured", e);
+        }
+    }, []);
+
+    const loadNearby = useCallback(async (cat: EventCategory | null) => {
+        try {
+            setLoading(true);
+            setError(null);
+            const res = cat
+                ? await eventService.getEvents(0, cat)
+                : await eventService.getNearby(0);
+            setNearby(res.events);
+        } catch (e) {
+            logError("nearby", e);
+            setError(getErrorMessage(e, "Could not load events."));
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => { loadFeatured(); }, [loadFeatured]);
+    useEffect(() => { loadNearby(selected); }, [selected, loadNearby]);
 
     // debounced search: runs 400ms after the user stops typing
     useEffect(() => {
@@ -49,31 +75,19 @@ export default function HomeScreen() {
         const timer = setTimeout(async () => {
             try {
                 setSearching(true);
+                setSearchError(null);
                 const res = await eventService.searchEvents(query.trim(), 0);
                 setResults(res.events);
-            } catch (e) { console.log("search error", e); }
-            finally { setSearching(false); }
+            } catch (e) {
+                logError("search", e);
+                setResults([]);
+                setSearchError(getErrorMessage(e, "Search failed."));
+            } finally {
+                setSearching(false);
+            }
         }, 400);
         return () => clearTimeout(timer);
     }, [query]);
-
-    const loadFeatured = async () => {
-        try {
-            const res = await eventService.getFeatured(0);
-            setFeatured(res.events);
-        } catch (e) { console.log("featured error", e); }
-    };
-
-    const loadNearby = async (cat: EventCategory | null) => {
-        try {
-            setLoading(true);
-            const res = cat
-                ? await eventService.getEvents(0, cat)
-                : await eventService.getNearby(0);
-            setNearby(res.events);
-        } catch (e) { console.log("nearby error", e); }
-        finally { setLoading(false); }
-    };
 
     const openEvent = (eventId: number) => navigation.navigate("EventDetail", { eventId });
 
@@ -87,7 +101,7 @@ export default function HomeScreen() {
 
                 {/* Search */}
                 <View style={styles.search}>
-                    <Ionicons name="search" size={18} color="#94a3b8" />
+                    <Ionicons name="search" size={18} color={Colors.light.muted} />
                     <TextInput
                         placeholder="Search events..."
                         style={{ flex: 1 }}
@@ -97,7 +111,7 @@ export default function HomeScreen() {
                     />
                     {isSearching && (
                         <TouchableOpacity onPress={() => setQuery("")}>
-                            <Ionicons name="close-circle" size={18} color="#94a3b8" />
+                            <Ionicons name="close-circle" size={18} color={Colors.light.muted} />
                         </TouchableOpacity>
                     )}
                 </View>
@@ -108,6 +122,8 @@ export default function HomeScreen() {
                         <Text style={styles.section}>Search Results</Text>
                         {searching ? (
                             <ActivityIndicator color={Colors.light.primary} style={{ marginTop: 20 }} />
+                        ) : searchError ? (
+                            <ErrorState compact message={searchError} />
                         ) : results.length === 0 ? (
                             <Text style={styles.empty}>No results for “{query}”</Text>
                         ) : (
@@ -145,6 +161,8 @@ export default function HomeScreen() {
                         <Text style={styles.section}>{selected ? "Events" : "Nearby Events"}</Text>
                         {loading ? (
                             <ActivityIndicator color={Colors.light.primary} style={{ marginTop: 20 }} />
+                        ) : error ? (
+                            <ErrorState compact message={error} onRetry={() => loadNearby(selected)} />
                         ) : nearby.length === 0 ? (
                             <Text style={styles.empty}>No events found</Text>
                         ) : (
@@ -161,19 +179,19 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.light.background },
-    greeting: { color: "#64748b", fontSize: 14 },
+    greeting: { color: Colors.light.textSecondary, fontSize: 14 },
     name: { fontSize: 24, fontWeight: "800", marginBottom: Spacing.md },
     search: {
-        flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#f1f5f9",
+        flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.light.surfaceMuted,
         borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: Spacing.lg,
     },
     section: { fontSize: 18, fontWeight: "700", marginBottom: 10, marginTop: 6 },
     chip: {
         paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, marginRight: 8,
-        borderWidth: 1, borderColor: "#e2e8f0", backgroundColor: "#fff",
+        borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.white,
     },
     chipActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-    chipText: { color: "#334155" },
-    chipTextActive: { color: "#fff", fontWeight: "600" },
-    empty: { color: "#94a3b8", textAlign: "center", marginTop: 20 },
+    chipText: { color: Colors.light.textBody },
+    chipTextActive: { color: Colors.light.white, fontWeight: "600" },
+    empty: { color: Colors.light.muted, textAlign: "center", marginTop: 20 },
 });

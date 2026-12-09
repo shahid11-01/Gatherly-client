@@ -64,7 +64,7 @@ const styles = StyleSheet.create({
 
         fontWeight: "700",
 
-        color: "#FFFFFF",
+        color: Colors.light.white,
 
         marginBottom: Spacing.sm,
     },
@@ -74,7 +74,7 @@ const styles = StyleSheet.create({
 
         fontSize: Fonts.body,
 
-        color: "#E2E8F0",
+        color: Colors.light.border,
 
     },
 

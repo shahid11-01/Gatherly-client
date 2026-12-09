@@ -10,7 +10,14 @@ This is an [Expo](https://expo.dev) project created with [`create-expo-app`](htt
    npm install
    ```
 
-2. Start the app
+2. Point the app at the backend
+
+   Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` to the Spring Boot server origin
+   (port 9698; `/api` is appended automatically). Defaults to `http://10.0.2.2:9698` (Android emulator).
+   Restart `npx expo start` after changing it. `.env` is git-ignored; never put secrets in it, since
+   `EXPO_PUBLIC_*` values are bundled into the app.
+
+3. Start the app
 
    ```bash
    npx expo start

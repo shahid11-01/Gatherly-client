@@ -1,45 +1,77 @@
 export const Colors = {
+    light: {
+        primary: "#2563EB",
+        secondary: "#06B6D4",
 
-    light:{
+        success: "#22C55E",
+        warning: "#F59E0B",
+        danger: "#EF4444",
+        dangerSoft: "#FEF2F2",
+        dangerBorder: "#FECACA",
 
-        primary:"#2563EB",
-        secondary:"#06B6D4",
+        background: "#F8FAFC",
+        surface: "#FFFFFF",
+        surfaceMuted: "#F1F5F9",
 
-        success:"#22C55E",
-        warning:"#F59E0B",
-        danger:"#EF4444",
+        text: "#0F172A",
+        textBody: "#334155",
+        textSecondary: "#64748B",
+        muted: "#94A3B8",
+        label: "#325687",
 
-        background:"#F8FAFC",
-        surface:"#FFFFFF",
+        border: "#E2E8F0",
+        disabled: "#CBD5E1",
 
-        text:"#0F172A",
-        textSecondary:"#64748B",
+        primarySoft: "#EEF2FF",
+        primaryTint: "#E0E7FF",
+        primaryTintLight: "#E8EDFF",
 
-        border:"#E2E8F0",
+        //onboarding / splash brand color
+        accent: "#5B7CFA",
+        accentDark: "#4F46E5",
 
-        disabled:"#CBD5E1",
-
+        white: "#FFFFFF",
+        black: "#000000",
     },
 
-    dark:{
+    dark: {
+        primary: "#60A5FA",
+        secondary: "#22D3EE",
 
-        primary:"#60A5FA",
-        secondary:"#22D3EE",
+        success: "#4ADE80",
+        warning: "#FCD34D",
+        danger: "#F87171",
+        dangerSoft: "#450A0A",
+        dangerBorder: "#7F1D1D",
 
-        success:"#4ADE80",
-        warning:"#FCD34D",
-        danger:"#F87171",
+        background: "#020617",
+        surface: "#0F172A",
+        surfaceMuted: "#1E293B",
 
-        background:"#020617",
-        surface:"#0F172A",
+        text: "#F8FAFC",
+        textBody: "#CBD5E1",
+        textSecondary: "#94A3B8",
+        muted: "#64748B",
+        label: "#93C5FD",
 
-        text:"#F8FAFC",
-        textSecondary:"#94A3B8",
+        border: "#1E293B",
+        disabled: "#334155",
 
-        border:"#1E293B",
+        primarySoft: "#1E1B4B",
+        primaryTint: "#312E81",
+        primaryTintLight: "#1E3A8A",
 
-        disabled:"#334155",
+        accent: "#818CF8",
+        accentDark: "#6366F1",
 
-    }
+        white: "#FFFFFF",
+        black: "#000000",
+    },
+};
 
-}
+//third-party brand colors (login providers)
+export const BrandColors = {
+    google: "#EA4335",
+    kakao: "#FEE500",
+    kakaoText: "#3C1E1E",
+};

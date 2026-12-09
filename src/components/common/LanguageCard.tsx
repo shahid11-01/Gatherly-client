@@ -6,13 +6,6 @@ import { Spacing } from "@/src/theme/spacing";
 import { Colors } from "../../theme/colors";
 import { Fonts } from "../../theme/font";
 
-interface LangaugeCardProps {
-    code: string;
-    title: string;
-    subtitle: string;
-    selected: string;
-    onPress: () => void;
-}
 
 
 //// LanguageCard 스타일 정의

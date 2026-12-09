@@ -1,29 +1,16 @@
 import api from "../api/axios";
 import { EventImageResponse } from "../types/event";
+import { toUploadFile } from "../utils/upload";
 
-export async function uploadEventImages(
-    eventId:number,
-    imageUris: string[],
-): Promise<EventImageResponse[]> {
-
+//이벤트 이미지 업로드 (authenticated)
+export async function uploadEventImages(eventId: number, imageUris: string[]): Promise<EventImageResponse[]> {
     const formData = new FormData();
-    imageUris.forEach((uri,index) => {
-        const fileName = uri.split("/").pop() ?? `image_${index}.jpg`;
-        const ext = fileName.split(".").pop()?.toLowerCase() ?? "jpg";
-        const mimeType = ext === "png" ? "image/png" : "image/jpeg";
-
-        //파일 shape
-        formData.append("images",{
-            uri,
-            name: fileName,
-            type: mimeType,
-        } as any);
-
+    imageUris.forEach((uri, index) => {
+        formData.append("images", toUploadFile(uri, `image_${index}.jpg`));
     });
 
-    const response = await api.post(`/event/${eventId}/images`, formData, {
-        headers: {"Content-Type": "multipart/form-data"},
+    const response = await api.post<EventImageResponse[]>(`/event/${eventId}/images`, formData, {
+        headers: { "Content-Type": "multipart/form-data" },
     });
     return response.data;
-    
 }

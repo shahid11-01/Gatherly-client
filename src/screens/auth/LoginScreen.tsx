@@ -9,11 +9,13 @@ import Divider from "@/src/components/ui/Divider";
 import PrimaryButton from "@/src/components/ui/PrimaryButton";
 import SocialButton from "@/src/components/ui/SocialButton";
 import { Images } from "@/src/constants/images";
+import { getErrorMessage } from "@/src/api/errors";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLanguage } from "@/src/context/LangaugeContext";
+import { translate } from "@/src/localization";
 import { useGoogleLogin } from "@/src/hooks/useGoogleLogin";
 import { useKakaoLogin } from "@/src/hooks/useKakaoLogin";
-import { AuthStackParamList } from "@/src/navigation/AuthNavigator";
+import { AuthStackParamList } from "@/src/types/navigation";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { validateLogin } from "@/src/utils/validation";
@@ -35,26 +37,22 @@ export default function LoginScreen() {
     const{login} =useAuth();
     const { signInWithGoogle,} = useGoogleLogin();
     const {signInWithKakao,} = useKakaoLogin();
-    console.log("Email =", email);
-    console.log("Password=", password);
     const handleLogin = async () => {
         const error = validateLogin(
             email,
             password,
         );
         if (error) {
-            alert(error);
+            alert(translate(t, error));
             return;
         }
         try {
-            await login(
-                email,
-                password,
-            );
-        }catch (error) {
-            console.log("Login Error", error);
-        };
-    }
+            await login(email, password);
+        } catch (e) {
+            // AuthContext already logged it (without credentials)
+            alert(getErrorMessage(e, "Login failed. Please check your email and password."));
+        }
+    };
     const handleRegister = () => {
         navigation.navigate("Register");
     }
@@ -118,7 +116,7 @@ export default function LoginScreen() {
             <View style={styles.bottomContainer}>
 
                 <Text style={styles.bottomText}>
-                    Don't have an account?
+                    Don&apos;t have an account?
                 </Text>
 
                 <TouchableOpacity onPress={handleRegister}>

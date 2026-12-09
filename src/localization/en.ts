@@ -60,6 +60,10 @@ const en = {
         terms: {
             required: "Please agree to the Terms of Service.",
         },
+        phone: {
+            required: "Please enter your phone number.",
+            invalid: "Phone number must look like 010-1234-5678.",
+        },
 
     }
 };

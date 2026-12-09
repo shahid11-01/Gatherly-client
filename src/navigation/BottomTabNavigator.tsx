@@ -1,5 +1,5 @@
 import { Ionicons } from "@expo/vector-icons";
-import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { BottomTabBarButtonProps, createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
@@ -13,11 +13,11 @@ import ProfileScreen from "@/src/screens/main/ProfileScreen";
 
 const Tab = createBottomTabNavigator<MainTabParamList>();
 
-function CreateTabButton({ onPress }: any) {
+function CreateTabButton({ onPress }: BottomTabBarButtonProps) {
     return (
         <TouchableOpacity style={styles.createWrap} activeOpacity={0.85} onPress={onPress}>
             <View style={styles.createCircle}>
-                <Ionicons name="add" size={30} color="#fff" />
+                <Ionicons name="add" size={30} color={Colors.light.white} />
             </View>
         </TouchableOpacity>
     );
@@ -31,7 +31,7 @@ export default function BottomTabNavigator() {
             screenOptions={{
                 headerShown: false,
                 tabBarActiveTintColor: Colors.light.primary,
-                tabBarInactiveTintColor: "#94a3b8",
+                tabBarInactiveTintColor: Colors.light.muted,
                 tabBarStyle: {
                     height: 60 + insets.bottom,      
                     paddingBottom: insets.bottom + 4, 

@@ -2,10 +2,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { useFocusEffect, useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { useCallback, useState } from "react";
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
+import { getErrorMessage, logError } from "@/src/api/errors";
 import EventCard from "@/src/components/common/EventCard";
+import ErrorState from "@/src/components/ui/ErrorState";
 import { useAuth } from "@/src/context/AuthContext";
 import * as eventService from "@/src/services/eventService";
 import { Colors } from "@/src/theme/colors";
@@ -21,18 +23,24 @@ export default function ProfileScreen() {
     const [hostedCount, setHostedCount] = useState(0);
     const [joinedCount, setJoinedCount] = useState(0);
 
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState<string | null>(null);
+
     const load = useCallback(async () => {
         try {
-            await refreshUser();                         
-            const h = await eventService.getHosted(0);
+            setError(null);
+            await refreshUser();
+            const [h, j] = await Promise.all([eventService.getHosted(0), eventService.getJoined(0)]);
             setHosted(h.events);
             setHostedCount(h.total);
-            const j = await eventService.getJoined(0);
             setJoinedCount(j.total);
         } catch (e) {
-            console.log("profile load error", e);
+            logError("profile", e);
+            setError(getErrorMessage(e, "Could not load your events."));
+        } finally {
+            setLoading(false);
         }
-    }, []);
+    }, [refreshUser]);
 
     // reload every time the Profile tab gains focus
     useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -44,11 +52,16 @@ export default function ProfileScreen() {
                 <View style={styles.headerRow}>
                     <Text style={styles.header}>Profile</Text>
                     <View style={{ flexDirection: "row", gap: 12 }}>
+                        {user?.role === "ADMIN" && (
+                            <TouchableOpacity onPress={() => navigation.navigate("AdminDashboard")}>
+                                <Ionicons name="shield-checkmark-outline" size={22} color={Colors.light.textBody} />
+                            </TouchableOpacity>
+                        )}
                         <TouchableOpacity onPress={() => navigation.navigate("EditProfileScreen")}>
-                            <Ionicons name="create-outline" size={22} color="#334155" />
+                            <Ionicons name="create-outline" size={22} color={Colors.light.textBody} />
                         </TouchableOpacity>
                         <TouchableOpacity onPress={logout}>
-                            <Ionicons name="log-out-outline" size={22} color="#334155" />
+                            <Ionicons name="log-out-outline" size={22} color={Colors.light.textBody} />
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -58,7 +71,7 @@ export default function ProfileScreen() {
                     <View style={styles.avatar}>
                         {user?.profileImageUrl
                             ? <Image source={{ uri: user.profileImageUrl }} style={styles.avatarImg} />
-                            : <Ionicons name="person" size={28} color="#94a3b8" />}
+                            : <Ionicons name="person" size={28} color={Colors.light.muted} />}
                     </View>
                     <View>
                         <Text style={styles.name}>{user?.userName}</Text>
@@ -80,7 +93,11 @@ export default function ProfileScreen() {
 
                 {/* Hosted events */}
                 <Text style={styles.section}>Hosted Events</Text>
-                {hosted.length === 0
+                {loading ? (
+                    <ActivityIndicator color={Colors.light.primary} style={{ marginTop: 20 }} />
+                ) : error ? (
+                    <ErrorState compact message={error} onRetry={load} />
+                ) : hosted.length === 0
                     ? <Text style={styles.empty}>No hosted events yet</Text>
                     : hosted.map((ev) => (
                         <EventCard key={ev.eventId} event={ev}
@@ -96,14 +113,14 @@ const styles = StyleSheet.create({
     headerRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     header: { fontSize: 24, fontWeight: "800" },
     userRow: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: Spacing.lg },
-    avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: "#e2e8f0", justifyContent: "center", alignItems: "center", overflow: "hidden" },
+    avatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: Colors.light.border, justifyContent: "center", alignItems: "center", overflow: "hidden" },
     avatarImg: { width: 64, height: 64, borderRadius: 32 },
     name: { fontSize: 20, fontWeight: "800" },
-    email: { color: "#64748b" },
+    email: { color: Colors.light.textSecondary },
     stats: { flexDirection: "row", gap: 12, marginTop: Spacing.lg },
-    statBox: { flex: 1, backgroundColor: "#f8fafc", borderRadius: 12, padding: 16, alignItems: "center" },
+    statBox: { flex: 1, backgroundColor: Colors.light.background, borderRadius: 12, padding: 16, alignItems: "center" },
     statNum: { fontSize: 22, fontWeight: "800", color: Colors.light.primary },
-    statLabel: { color: "#64748b", marginTop: 2 },
+    statLabel: { color: Colors.light.textSecondary, marginTop: 2 },
     section: { fontSize: 18, fontWeight: "700", marginTop: Spacing.xl, marginBottom: 10 },
-    empty: { color: "#94a3b8", textAlign: "center", marginTop: 20 },
+    empty: { color: Colors.light.muted, textAlign: "center", marginTop: 20 },
 });

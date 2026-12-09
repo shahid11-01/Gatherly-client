@@ -56,6 +56,10 @@ const ko = {
         terms: {
             required: "약관에 동의해주세요.",
         },
+        phone: {
+            required: "전화번호를 입력하세요.",
+            invalid: "전화번호 형식은 010-1234-5678 이어야 합니다.",
+        },
     }
 
 };

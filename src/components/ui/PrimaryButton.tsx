@@ -39,7 +39,7 @@ const styles = StyleSheet.create({
 
     //버튼 텍스트
     text: {
-        color: "#FFFFFF",
+        color: Colors.light.white,
         fontSize: Fonts.body,
         fontWeight: "700",
     },

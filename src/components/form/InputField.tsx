@@ -1,4 +1,5 @@
-import { StyleSheet, Text, TextInput, View } from "react-native";
+import { Colors } from "@/src/theme/colors";
+import { KeyboardTypeOptions, StyleSheet, Text, TextInput, View } from "react-native";
 
 interface InputFieldProps {
     label: string;
@@ -6,11 +7,7 @@ interface InputFieldProps {
     value:string;
     onChangeText: (text: string) => void;
 
-    keyboardType?:
-        | "default"
-        | "email-address";
-    
-    
+    keyboardType?: KeyboardTypeOptions;
 
 
 
@@ -61,7 +58,7 @@ const styles = StyleSheet.create({
 
     input: {
         borderWidth:1,
-        borderColor: "#E2E8F0",
+        borderColor: Colors.light.border,
         borderRadius: 12,
         padding: 16,
     },

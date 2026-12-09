@@ -57,8 +57,12 @@ const az = {
             length: "Ad minimum 2 simvol olmalıdır.",
 
         },
-         terms: {
-        required: "İstifadə şərtlərini qəbul edin.",
+        terms: {
+            required: "İstifadə şərtlərini qəbul edin.",
+        },
+        phone: {
+            required: "Telefon nömrəsini daxil edin.",
+            invalid: "Telefon nömrəsi 010-1234-5678 formatında olmalıdır.",
         },
 
 

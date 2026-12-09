@@ -1,75 +1,62 @@
 import api from "../api/axios";
-import { CreateEventRequest, EventAllResponse, EventCategory, EventResponse } from '../types/event';
+import { CreateEventRequest, EventAllResponse, EventCategory, EventResponse } from "../types/event";
 
+type EventPage = EventAllResponse<EventResponse>;
 
-//이벤트 생성
-export const createEvent = async (eventData: CreateEventRequest):
-  Promise<number> => {
-    const response = await api.post<number>("/event/create",eventData);
+async function getPage(path: string, params?: Record<string, string>): Promise<EventPage> {
+    const response = await api.get<EventPage>(path, { params });
     return response.data;
-    
-  };
+}
+
+//이벤트 생성 (returns the new eventId)
+export async function createEvent(eventData: CreateEventRequest): Promise<number> {
+    const response = await api.post<number>("/event/create", eventData);
+    return response.data;
+}
 
 //이벤트 수정하기
-export const updateEvent = async(eventData:CreateEventRequest, eventId: number):
-  Promise<void> => {
-     await api.put(`event/updateEvent/${eventId}`, eventData);
-};
+export async function updateEvent(eventData: CreateEventRequest, eventId: number): Promise<void> {
+    await api.put(`/event/updateEvent/${eventId}`, eventData);
+}
 
 //이벤트 삭제하기
-export const deleteEvent = async(eventId: number):
-  Promise<void> => {
-    const response = await api.delete(`/event/delete/${eventId}`);
-    return response.data;
-};
+export async function deleteEvent(eventId: number): Promise<void> {
+    await api.delete(`/event/delete/${eventId}`);
+}
 
-// profile: hosted / joined
 //인기 있는
-export async function getFeatured(page = 0): Promise<EventAllResponse<EventResponse>> {
-  const response = await api.get(`/event/featured/${page}`);
-  return response.data;
+export function getFeatured(page = 0): Promise<EventPage> {
+    return getPage(`/event/featured/${page}`);
 }
+
 //최근 이벤트
-export async function getNearby(page =0): Promise<EventAllResponse<EventResponse>> {
-  const response = await api.get(`/event/nearby/${page}`);
-  return response.data;
+export function getNearby(page = 0): Promise<EventPage> {
+    return getPage(`/event/nearby/${page}`);
 }
+
 //카테고리별로
-export async function getEvents(page:0, category?: EventCategory):Promise<EventAllResponse<EventResponse>> {
-  const response = await api.get(`/event/eventAll/${page}`,  {
-    params: category? {category} : {},
-  });
-  return response.data;
+export function getEvents(page = 0, category?: EventCategory): Promise<EventPage> {
+    return getPage(`/event/eventAll/${page}`, category ? { category } : undefined);
 }
 
-export async function getHosted(page=0): Promise<EventAllResponse<EventResponse>> {
-  const response = await api.get(`/event/hosted/${page}`);
-  return response.data;
-  
+export function getHosted(page = 0): Promise<EventPage> {
+    return getPage(`/event/hosted/${page}`);
 }
 
-export async function getJoined(page = 0): Promise<EventAllResponse<EventResponse>> {
-    const response = await api.get(`/event/joined/${page}`);
+export function getJoined(page = 0): Promise<EventPage> {
+    return getPage(`/event/joined/${page}`);
+}
+
+export function getPending(page = 0): Promise<EventPage> {
+    return getPage(`/event/pending/${page}`);
+}
+
+export function searchEvents(title: string, page = 0): Promise<EventPage> {
+    return getPage(`/event/search/${page}`, { title });
+}
+
+//해당 이벤트를 가져오기
+export async function getEvent(eventId: number): Promise<EventResponse> {
+    const response = await api.get<EventResponse>(`/event/${eventId}`);
     return response.data;
 }
-
-export async function getPending(page = 0):Promise<EventAllResponse<EventResponse>> {
-  const response = await api.get(`/event/pending/${page}`);
-  return response.data;
-  
-}
-//해당 이벤트를 가져오기
-export async function getEvent(eventId:number): Promise<EventResponse> {
-  const response = await api.get(`/event/${eventId}`);
-  return response.data;
-  
-}
-
-export async function searchEvents(title: string, page= 0): Promise<EventAllResponse<EventResponse>> {
-  const response = await api.get(`/event/search/${page}`,  {
-    params: {title}
-  });
-  return response.data;
-}
-
-

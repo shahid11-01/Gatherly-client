@@ -1,8 +1,10 @@
+import { setSessionExpiredHandler } from "@/src/api/axios";
+import { getStatus, logError } from "@/src/api/errors";
 import * as authService from "@/src/services/authService";
-import { User } from "@/src/types/auth";
+import { AuthResponse, User } from "@/src/types/auth";
 import { getAccessToken, getRefreshToken, removeTokens, saveTokens } from "@/src/utils/tokenStorage";
 import {
-    createContext, ReactNode, useCallback, useContext, useEffect, useState,
+    createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState,
 } from "react";
 
 interface AuthContextType {
@@ -10,6 +12,8 @@ interface AuthContextType {
     user: User | null;
     loading: boolean;
     initializing: boolean;
+    //true after the session ended because the refresh token was rejected (go straight to Login)
+    sessionExpired: boolean;
     login: (email: string, password: string) => Promise<void>;
     register: (userName: string, email: string, userPhone: string, password: string) => Promise<void>;
     googleLogin: (idToken: string) => Promise<void>;
@@ -26,93 +30,120 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const [isAuthenticated, setIsAuthenticated] = useState(false);
     const [loading, setLoading] = useState(false);
     const [initializing, setInitializing] = useState(true);
+    const [sessionExpired, setSessionExpired] = useState(false);
 
-    const restoreSession = async () => {
+    const clearSession = useCallback(() => {
+        setUser(null);
+        setIsAuthenticated(false);
+    }, []);
+
+    // The axios interceptor calls this once when a refresh fails (tokens are already removed).
+    useEffect(() => {
+        setSessionExpiredHandler(() => {
+            setSessionExpired(true);
+            clearSession();
+        });
+        return () => setSessionExpiredHandler(null);
+    }, [clearSession]);
+
+    const restoreSession = useCallback(async () => {
         try {
             setInitializing(true);
             const accessToken = await getAccessToken();
             const refreshToken = await getRefreshToken();
-            if (!accessToken || !refreshToken) { setIsAuthenticated(false); return; }
-            const currentUser = await authService.getCurrentUser();
-            setUser(currentUser);
+            if (!accessToken || !refreshToken) {
+                clearSession();
+                return;
+            }
+            setUser(await authService.getCurrentUser());
             setIsAuthenticated(true);
         } catch (error) {
-            console.log("Restore Session Error", error);
-            await removeTokens();
-            setUser(null);
-            setIsAuthenticated(false);
+            logError("restoreSession", error);
+            // Keep the tokens when the server was unreachable, so the next launch can retry.
+            if (getStatus(error) !== undefined) await removeTokens();
+            clearSession();
         } finally {
             setInitializing(false);
         }
-    };
+    }, [clearSession]);
 
-    useEffect(() => { restoreSession(); }, []);
+    useEffect(() => { restoreSession(); }, [restoreSession]);
 
-    const login = async (email: string, password: string) => {
+    // Shared by email, Google and Kakao login.
+    const completeLogin = useCallback(async (request: () => Promise<AuthResponse>, context: string) => {
         try {
             setLoading(true);
-            const response = await authService.login({ email, password });
+            const response = await request();
             await saveTokens(response.accessToken, response.refreshToken);
             setUser(await authService.getCurrentUser());
+            setSessionExpired(false);
             setIsAuthenticated(true);
-        } catch (error) { console.log("Login Error", error); throw error; }
-        finally { setLoading(false); }
-    };
-
-    const register = async (userName: string, email: string, userPhone: string, password: string) => {
-        try {
-            setLoading(true);
-            const response = await authService.register({ userName, email, userPhone, password });
-        } catch (error) { console.log("Register Error", error); throw error; }
-        finally { setLoading(false); }
-    };
-
-    const googleLogin = async (idToken: string) => {
-        try {
-            setLoading(true);
-            const response = await authService.googleLogin({ idToken });
-            await saveTokens(response.accessToken, response.refreshToken);
-            setUser(await authService.getCurrentUser());
-            setIsAuthenticated(true);
-        } catch (error) { console.log("Google Login Error", error); throw error; }
-        finally { setLoading(false); }
-    };
-
-    const kakaoLogin = async (accessToken: string) => {
-        try {
-            setLoading(true);
-            const response = await authService.kakaoLogin({ accessToken });
-            await saveTokens(response.accessToken, response.refreshToken);
-            setUser(await authService.getCurrentUser());
-            setIsAuthenticated(true);
-        } catch (error) { console.log("카카오 로그인 오류", error); throw error; }
-        finally { setLoading(false); }
-    };
-
-    const logout = async () => {
-        try { setLoading(true); await authService.logout(); }
-        catch (error) { console.log("Logout Error", error); }
-        finally {
+        } catch (error) {
+            logError(context, error);
             await removeTokens();
-            setUser(null);
-            setIsAuthenticated(false);
+            throw error;
+        } finally {
             setLoading(false);
         }
-    };
-
-    const refreshUser = useCallback(async () => {
-        try { setUser(await authService.getCurrentUser()); }
-        catch (error) { console.log("Refresh User Error", error); }
     }, []);
 
-    return (
-        <AuthContext.Provider value={{
-            user, loading, initializing, isAuthenticated,
-            login, googleLogin, kakaoLogin, register, logout, restoreSession, refreshUser,
-        }}>
-            {children}
-        </AuthContext.Provider>
+    const login = useCallback(
+        (email: string, password: string) => completeLogin(() => authService.login({ email, password }), "login"),
+        [completeLogin],
     );
+
+    const googleLogin = useCallback(
+        (idToken: string) => completeLogin(() => authService.googleLogin({ idToken }), "googleLogin"),
+        [completeLogin],
+    );
+
+    const kakaoLogin = useCallback(
+        (accessToken: string) => completeLogin(() => authService.kakaoLogin({ accessToken }), "kakaoLogin"),
+        [completeLogin],
+    );
+
+    const register = useCallback(async (userName: string, email: string, userPhone: string, password: string) => {
+        try {
+            setLoading(true);
+            await authService.register({ userName, email, userPhone, password });
+        } catch (error) {
+            logError("register", error);
+            throw error;
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    const logout = useCallback(async () => {
+        try {
+            setLoading(true);
+            await authService.logout();
+        } catch (error) {
+            logError("logout", error);
+        } finally {
+            await removeTokens();
+            clearSession();
+            setLoading(false);
+        }
+    }, [clearSession]);
+
+    const refreshUser = useCallback(async () => {
+        try {
+            setUser(await authService.getCurrentUser());
+        } catch (error) {
+            logError("refreshUser", error);
+        }
+    }, []);
+
+    const value = useMemo<AuthContextType>(() => ({
+        user, loading, initializing, isAuthenticated, sessionExpired,
+        login, googleLogin, kakaoLogin, register, logout, restoreSession, refreshUser,
+    }), [
+        user, loading, initializing, isAuthenticated, sessionExpired,
+        login, googleLogin, kakaoLogin, register, logout, restoreSession, refreshUser,
+    ]);
+
+    return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth() {

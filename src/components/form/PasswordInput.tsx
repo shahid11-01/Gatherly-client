@@ -1,3 +1,4 @@
+import { Colors } from "@/src/theme/colors";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -37,7 +38,7 @@ export default function PasswordInput({
                 <Ionicons
                     name={hidden ? "eye-off-outline" : "eye-outline"}
                     size={22}
-                    color="#64748B"
+                    color={Colors.light.textSecondary}
                 />
             </Pressable>
 

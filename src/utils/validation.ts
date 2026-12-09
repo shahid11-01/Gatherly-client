@@ -1,4 +1,5 @@
 //입력값 검증 유틸리티
+//Each validator returns a translation key (see localization translate()) or null.
 
 //이메일 검증
 
@@ -22,7 +23,7 @@ export function validatePhone(phone: string): string | null {
     }
     const phoneRegex = /^010-\d{3,4}-\d{4}$/
     if(!phoneRegex.test(phone)) {
-        return "validation.phone.required";
+        return "validation.phone.invalid";
     }
     return null;
 }

@@ -1,12 +1,12 @@
 import { Colors } from "@/src/theme/colors";
 import { Fonts } from "@/src/theme/font";
 import { Spacing } from "@/src/theme/spacing";
-import { Image, Pressable, StyleSheet, Text } from "react-native";
+import { Image, ImageSourcePropType, Pressable, StyleSheet, Text } from "react-native";
 
 interface SocialButtonProps {
     title: string;
     //버튼 아이콘
-    icon: any;
+    icon: ImageSourcePropType;
     //버튼 클릭 이벤트
     onPress: () => void;
     disabled?: boolean;
@@ -21,10 +21,9 @@ export default function SocialButton({
     return(
 
         <Pressable
-            style={styles.container}
+            style={[styles.container, disabled && styles.disabled]}
             onPress={onPress}
-            
-            
+            disabled={disabled}
         >
             <Image
                 source={icon}
@@ -55,6 +54,8 @@ const styles = StyleSheet.create({
         paddingVertical: 14,
         backgroundColor: Colors.light.surface,
     },
+
+    disabled: { opacity: 0.5 },
 
     icon: {
         width: 27,

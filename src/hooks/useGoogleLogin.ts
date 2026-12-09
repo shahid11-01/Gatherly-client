@@ -1,33 +1,37 @@
+import { getErrorMessage, logError } from "@/src/api/errors";
+import { GOOGLE_WEB_CLIENT_ID } from "@/src/constants/app";
 import { useAuth } from "@/src/context/AuthContext";
-import {
-    GoogleSignin,
-    statusCodes,
-} from "@react-native-google-signin/google-signin";
+import { GoogleSignin, isErrorWithCode, isSuccessResponse, statusCodes } from "@react-native-google-signin/google-signin";
 
-//구글 로그인 되면 브러우저를 끊기
+// The web client ID is a public OAuth identifier (it ships in every build), not a secret.
+// It must be the WEB-type client; the Android client is matched by package name + SHA-1 on Google's side.
 GoogleSignin.configure({
-    webClientId:"237759734403-s1jjqmlk7cc98iaa6v4hu9p9sp8qo37e.apps.googleusercontent.com",
+    webClientId: GOOGLE_WEB_CLIENT_ID,
     offlineAccess: false,
-})
+});
 
 export function useGoogleLogin() {
+    const { googleLogin } = useAuth();
 
-    const {googleLogin} = useAuth();
-
-    const signInWithGoogle  = async () => {
+    const signInWithGoogle = async () => {
         try {
             await GoogleSignin.hasPlayServices();
-            await GoogleSignin.signOut();  //캐시를 지우기
-            const userInfo = await GoogleSignin.signIn();
-            const idToken = userInfo.data?.idToken;
-            if(idToken) {
-                googleLogin(idToken); //백앤드로 id token 보내기
+            await GoogleSignin.signOut(); //캐시를 지우기
+            const response = await GoogleSignin.signIn();
+            // v16 resolves (does not throw) when the user closes the account picker
+            if (!isSuccessResponse(response)) return;
+            const idToken = response.data.idToken;
+            if (!idToken) {
+                // happens when webClientId is missing or not a Web client of the same Cloud project
+                throw new Error("Google returned no ID token (check webClientId)");
             }
-        }catch(e:any) {
-            if (e.code === statusCodes.SIGN_IN_CANCELLED) return;
-            console.log("Google sign-in error", e);
+            await googleLogin(idToken); //백앤드로 id token 보내기
+        } catch (e) {
+            if (isErrorWithCode(e) && e.code === statusCodes.SIGN_IN_CANCELLED) return;
+            // DEVELOPER_ERROR (code 10) = package name / SHA-1 not registered for an Android OAuth client
+            logError("Google sign-in", e);
+            alert(getErrorMessage(e, "Google login failed"));
         }
     };
-    return {signInWithGoogle };
-    
+    return { signInWithGoogle };
 }
