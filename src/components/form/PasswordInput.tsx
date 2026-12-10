@@ -1,3 +1,4 @@
+import { useLanguage } from "@/src/context/LangaugeContext";
 import { Colors } from "@/src/theme/colors";
 import { Ionicons } from "@expo/vector-icons";
 import { useState } from "react";
@@ -19,13 +20,14 @@ export default function PasswordInput({
 
     // 비밀번호 표시 여부
     const [hidden, setHidden] = useState(true);
+    const { t } = useLanguage();
 
     return (
         <View>
 
             <InputField
-                label="Password"
-                placeholder="Enter your password"
+                label={t.password}
+                placeholder={t.enterPassword}
                 value={value}
                 onChangeText={onChangeText}
                 secureTextEntry={hidden}

@@ -1,28 +1,38 @@
 import { Ionicons } from "@expo/vector-icons";
+import { CommonActions, useNavigation } from "@react-navigation/native";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getErrorMessage, logError } from "@/src/api/errors";
 import EventFormFields, { EventFormValues, validateEventForm } from "@/src/components/event/EventFormFields";
+import { useLanguage } from "@/src/context/LangaugeContext";
+import { fmt } from "@/src/localization";
 import * as eventService from "@/src/services/eventService";
 import * as imageService from "@/src/services/imageService";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
+import { emitDataChanged } from "@/src/utils/dataEvents";
 import { toLocalDateTimeString } from "@/src/utils/date";
+import { UploadSource } from "@/src/utils/upload";
 
 const MAX_IMAGES = 5;
 
+const emptyForm = (): EventFormValues => ({
+    title: "",
+    description: "",
+    category: null,
+    startDate: new Date(),
+    endDate: new Date(),
+    maxParticipants: 1,
+});
+
 export default function CreateEvent() {
-    const [images, setImages] = useState<string[]>([]);
-    const [values, setValues] = useState<EventFormValues>({
-        title: "",
-        description: "",
-        category: null,
-        startDate: new Date(),
-        endDate: new Date(),
-        maxParticipants: 1,
-    });
+    const { t } = useLanguage();
+    const navigation = useNavigation();
+    const [images, setImages] = useState<UploadSource[]>([]);
+    const [values, setValues] = useState<EventFormValues>(emptyForm);
     const [submitting, setSubmitting] = useState(false);
 
     const pickImages = async () => {
@@ -34,7 +44,11 @@ export default function CreateEvent() {
                 quality: 0.8,
             });
             if (!result.canceled) {
-                setImages(result.assets.map((a) => a.uri).slice(0, MAX_IMAGES));
+                setImages(
+                    result.assets
+                        .slice(0, MAX_IMAGES)
+                        .map((a) => ({ uri: a.uri, mimeType: a.mimeType, fileName: a.fileName })),
+                );
             }
         } catch (e) {
             logError("pickImages", e);
@@ -42,7 +56,7 @@ export default function CreateEvent() {
     };
 
     const handleCreate = async () => {
-        const invalid = validateEventForm(values);
+        const invalid = validateEventForm(values, t);
         if (invalid || !values.category) {
             alert(invalid);
             return;
@@ -66,46 +80,63 @@ export default function CreateEvent() {
                     throw imgErr;
                 }
             }
-            alert("이벤트가 생성되었습니다");
+            //clear the form, refresh every list that shows events, then show the success page.
+            //The app stack is reset to [tabs (Home), EventCreated]: the tabs get a fresh state, so neither
+            //"back" nor the Create tab can bring this filled-in form back.
+            setValues(emptyForm());
+            setImages([]);
+            emitDataChanged("events");
+            const action = CommonActions.reset({
+                index: 1,
+                routes: [
+                    { name: "MainTabs", params: { screen: "Home" } },
+                    { name: "EventCreated", params: { eventId } },
+                ],
+            });
+            (navigation.getParent() ?? navigation).dispatch(action);
         } catch (e) {
             logError("createEvent", e);
-            alert(getErrorMessage(e, "이벤트 생성 실패"));
+            alert(getErrorMessage(e, t, t.eventForm.createFailed));
         } finally {
             setSubmitting(false);
         }
     };
 
     return (
-        <ScrollView style={styles.container} contentContainerStyle={{ padding: Spacing.lg }}>
-            <TouchableOpacity style={styles.photoBox} onPress={pickImages}>
-                {images.length > 0 ? (
-                    <ScrollView horizontal>
-                        {images.map((uri) => (
-                            <Image key={uri} source={{ uri }} style={styles.thumb} />
-                        ))}
-                    </ScrollView>
-                ) : (
-                    <>
-                        <Ionicons name="image-outline" size={32} color={Colors.light.primary} />
-                        <Text style={styles.photoTitle}>Add Event Photos</Text>
-                        <Text style={styles.photoSub}>Upload up to {MAX_IMAGES} images</Text>
-                    </>
-                )}
-            </TouchableOpacity>
+        <SafeAreaView style={styles.container} edges={["top"]}>
+            <Text style={styles.header} accessibilityRole="header">{t.eventForm.screenTitle}</Text>
+            <ScrollView style={styles.container} contentContainerStyle={{ padding: Spacing.lg, paddingTop: 0 }}>
+                <TouchableOpacity style={styles.photoBox} onPress={pickImages}>
+                    {images.length > 0 ? (
+                        <ScrollView horizontal>
+                            {images.map((img) => (
+                                <Image key={img.uri} source={{ uri: img.uri }} style={styles.thumb} />
+                            ))}
+                        </ScrollView>
+                    ) : (
+                        <>
+                            <Ionicons name="image-outline" size={32} color={Colors.light.primary} />
+                            <Text style={styles.photoTitle}>{t.eventForm.addPhotos}</Text>
+                            <Text style={styles.photoSub}>{fmt(t.eventForm.uploadUpTo, { count: MAX_IMAGES })}</Text>
+                        </>
+                    )}
+                </TouchableOpacity>
 
-            <EventFormFields values={values} onChange={(patch) => setValues((v) => ({ ...v, ...patch }))} />
+                <EventFormFields values={values} onChange={(patch) => setValues((v) => ({ ...v, ...patch }))} />
 
-            <TouchableOpacity style={styles.submit} onPress={handleCreate} disabled={submitting}>
-                <Text style={styles.submitText}>
-                    {submitting ? "Creating..." : "⚡ Create Event"}
-                </Text>
-            </TouchableOpacity>
-        </ScrollView>
+                <TouchableOpacity style={styles.submit} onPress={handleCreate} disabled={submitting}>
+                    <Text style={styles.submitText}>
+                        {submitting ? t.eventForm.creating : t.eventForm.create}
+                    </Text>
+                </TouchableOpacity>
+            </ScrollView>
+        </SafeAreaView>
     );
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.light.background },
+    header: { fontSize: 24, fontWeight: "800", paddingHorizontal: Spacing.lg, paddingVertical: Spacing.md },
     photoBox: {
         borderWidth: 1, borderStyle: "dashed", borderColor: Colors.light.disabled,
         borderRadius: 12, padding: Spacing.lg, alignItems: "center", marginBottom: Spacing.lg,

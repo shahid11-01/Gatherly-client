@@ -5,10 +5,12 @@ import { useCallback, useState } from "react";
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { getErrorMessage, logError } from "@/src/api/errors";
+import { describeError, logError } from "@/src/api/errors";
+import { emitDataChanged } from "@/src/utils/dataEvents";
 import EventCard from "@/src/components/common/EventCard";
 import ErrorState from "@/src/components/ui/ErrorState";
 import Loading from "@/src/components/ui/Loading";
+import { useLanguage } from "@/src/context/LangaugeContext";
 import * as eventService from "@/src/services/eventService";
 import * as participantService from "@/src/services/participantService";
 import { Colors } from "@/src/theme/colors";
@@ -26,9 +28,11 @@ interface Lists {
 
 export default function MyEventsScreen() {
     const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+    const { t } = useLanguage();
     const [tab, setTab] = useState<Tab>("HOSTED");
     const [lists, setLists] = useState<Lists | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    //raw error; translated at render time
+    const [error, setError] = useState<unknown>(null);
 
     const load = useCallback(async () => {
         setError(null);
@@ -41,7 +45,7 @@ export default function MyEventsScreen() {
         const failed = [hosted, joined, pending].find((r) => r.status === "rejected");
         if (failed) {
             logError("myEvents", failed.reason);
-            setError(getErrorMessage(failed.reason, "Could not load your events."));
+            setError(failed.reason ?? new Error("load failed"));
         }
         if (failed && hosted.status === "rejected" && joined.status === "rejected" && pending.status === "rejected") {
             return;
@@ -55,9 +59,9 @@ export default function MyEventsScreen() {
 
     useFocusEffect(useCallback(() => { load(); }, [load]));
 
-    const confirmAction = (title: string, message: string, confirmLabel: string, action: () => Promise<void>, failMessage: string) => {
+    const confirmAction = (title: string, message: string, confirmLabel: string, action: () => Promise<void>) => {
         Alert.alert(title, message, [
-            { text: "취소", style: "cancel" },
+            { text: t.common.cancel, style: "cancel" },
             {
                 text: confirmLabel,
                 style: "destructive",
@@ -67,7 +71,9 @@ export default function MyEventsScreen() {
                         await load();
                     } catch (e) {
                         logError(title, e);
-                        alert(getErrorMessage(e, failMessage));
+                        alert(describeError(e, t, t.common.somethingWentWrong));
+                        //the event may already be gone (404): reload so it disappears from the list
+                        await load();
                     }
                 },
             },
@@ -75,13 +81,19 @@ export default function MyEventsScreen() {
     };
 
     const leave = (eventId: number) =>
-        confirmAction("Leave Event", "정말 하시겠습니까?", "Leave Event", () => participantService.leaveEvent(eventId), "실패");
+        confirmAction(t.myEvents.leaveEvent, t.myEvents.leaveConfirm, t.myEvents.leaveEvent,
+            () => participantService.leaveEvent(eventId));
 
     const cancel = (eventId: number) =>
-        confirmAction("Cancel Request", "정말 취소하시겠습니까?", "Cancel Request", () => participantService.cancelRequest(eventId), "실패");
+        confirmAction(t.myEvents.cancelRequest, t.myEvents.cancelConfirm, t.myEvents.cancelRequest,
+            () => participantService.cancelRequest(eventId));
 
     const handleDelete = (eventId: number) =>
-        confirmAction("Delete Event", "정말 이 이벤트를 삭제하시겠습니까?", "삭제", () => eventService.deleteEvent(eventId), "삭제 실패");
+        confirmAction(t.myEvents.deleteEvent, t.myEvents.deleteConfirm, t.myEvents.delete,
+            async () => {
+                await eventService.deleteEvent(eventId);
+                emitDataChanged("events");
+            });
 
     //hosted events open the host view; joined/pending open the public detail
     const openEvent = (eventId: number) =>
@@ -92,23 +104,23 @@ export default function MyEventsScreen() {
     const list = !lists ? [] : tab === "HOSTED" ? lists.hosted : tab === "JOINED" ? lists.joined : lists.pending;
 
     const TABS: { key: Tab; label: string; count?: number }[] = [
-        { key: "HOSTED", label: "Hosted" },
-        { key: "JOINED", label: "Joined" },
-        { key: "PENDING", label: "Pending", count: lists?.pending.length },
+        { key: "HOSTED", label: t.myEvents.hosted },
+        { key: "JOINED", label: t.myEvents.joined },
+        { key: "PENDING", label: t.myEvents.pending, count: lists?.pending.length },
     ];
 
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            <Text style={styles.header}>My Events</Text>
+            <Text style={styles.header}>{t.myEvents.title}</Text>
             <View style={styles.tabs}>
-                {TABS.map((t) => {
-                    const active = tab === t.key;
+                {TABS.map((item) => {
+                    const active = tab === item.key;
                     return (
-                        <TouchableOpacity key={t.key} style={styles.tab} onPress={() => setTab(t.key)}>
+                        <TouchableOpacity key={item.key} style={styles.tab} onPress={() => setTab(item.key)}>
                             <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                                <Text style={[styles.tabText, active && styles.tabActive]}>{t.label}</Text>
-                                {t.count ? (
-                                    <View style={styles.badge}><Text style={styles.badgeText}>{t.count}</Text></View>
+                                <Text style={[styles.tabText, active && styles.tabActive]}>{item.label}</Text>
+                                {item.count ? (
+                                    <View style={styles.badge}><Text style={styles.badgeText}>{item.count}</Text></View>
                                 ) : null}
                             </View>
                             {active && <View style={styles.underline} />}
@@ -118,14 +130,14 @@ export default function MyEventsScreen() {
             </View>
 
             {!lists && error ? (
-                <ErrorState message={error} onRetry={load} />
+                <ErrorState message={describeError(error, t, t.myEvents.loadFailed)} onRetry={load} />
             ) : !lists ? (
                 <Loading />
             ) : (
                 <ScrollView contentContainerStyle={{ padding: Spacing.lg }}>
-                    {error && <ErrorState compact message={error} onRetry={load} />}
+                    {error ? <ErrorState compact message={describeError(error, t, t.myEvents.loadFailed)} onRetry={load} /> : null}
                     {list.length === 0 ? (
-                        <Text style={styles.empty}>No events</Text>
+                        <Text style={styles.empty}>{t.myEvents.noEvents}</Text>
                     ) : list.map((ev) => (
                         <View key={ev.eventId} style={{ marginBottom: 8 }}>
                             <EventCard event={ev} onPress={() => openEvent(ev.eventId)} />
@@ -134,12 +146,12 @@ export default function MyEventsScreen() {
                                     <TouchableOpacity style={[styles.btn, styles.editBtn]}
                                         onPress={() => navigation.navigate("EditEvent", { eventId: ev.eventId })}>
                                         <Ionicons name="create-outline" size={16} color={Colors.light.primary} />
-                                        <Text style={styles.editText}>Edit</Text>
+                                        <Text style={styles.editText}>{t.myEvents.edit}</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity style={[styles.btn, styles.manageBtn]}
                                         onPress={() => navigation.navigate("ManageParticipantsScreen", { eventId: ev.eventId })}>
                                         <Ionicons name="people-outline" size={16} color={Colors.light.primary} />
-                                        <Text style={styles.manageText}>Participants</Text>
+                                        <Text style={styles.manageText}>{t.myEvents.participants}</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity style={[styles.btn, styles.deleteBtn]}
                                         onPress={() => handleDelete(ev.eventId)}>
@@ -149,12 +161,12 @@ export default function MyEventsScreen() {
                             )}
                             {tab === "JOINED" && (
                                 <TouchableOpacity style={styles.leaveBtn} onPress={() => leave(ev.eventId)}>
-                                    <Text style={styles.leaveText}>Leave Event</Text>
+                                    <Text style={styles.leaveText}>{t.myEvents.leaveEvent}</Text>
                                 </TouchableOpacity>
                             )}
                             {tab === "PENDING" && (
                                 <TouchableOpacity style={styles.leaveBtn} onPress={() => cancel(ev.eventId)}>
-                                    <Text style={styles.leaveText}>Cancel Request</Text>
+                                    <Text style={styles.leaveText}>{t.myEvents.cancelRequest}</Text>
                                 </TouchableOpacity>
                             )}
                         </View>

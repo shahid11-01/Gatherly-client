@@ -1,3 +1,4 @@
+import { useLanguage } from "@/src/context/LangaugeContext";
 import { Colors } from "@/src/theme/colors";
 import { AuthStackParamList } from "@/src/types/navigation";
 import { useNavigation } from "@react-navigation/native";
@@ -8,27 +9,19 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 const { width } = Dimensions.get("window");
 
-const SLIDES = [
-    {
-        key: "1", icon: "🗺️", title: "Discover Events Near You",
-        desc: "Find unique experiences — from tech meetups to hiking trails — tailored to your interests.",
-        image: require("@/src/assets/meeting.jpg" )
-    },
-    {
-        key: "2", icon: "🤝", title: "Connect & Make Friends",
-        desc: "Meet like-minded people through shared experiences. Every event is a chance for a lasting connection.",
-        image: require("@/src/assets/camping.png"),
-    },
-    {
-        key: "3", icon: "🎉", title: "Create Your Own Events",
-        desc: "Host your own gatherings and manage participants — all in one place.",
-        image: require("@/src/assets/camping.png"),
-    },
+type SlideKey = "slide1" | "slide2" | "slide3";
+type Slide = { key: SlideKey; icon: string; image: number };
+
+const SLIDES: Slide[] = [
+    { key: "slide1", icon: "🗺️", image: require("@/src/assets/meeting.jpg") },
+    { key: "slide2", icon: "🤝", image: require("@/src/assets/camping.png") },
+    { key: "slide3", icon: "🎉", image: require("@/src/assets/camping.png") },
 ];
 
 export default function OnboardingScreen() {
     const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
-    const listRef = useRef<FlatList>(null);
+    const { t } = useLanguage();
+    const listRef = useRef<FlatList<Slide>>(null);
     const [index, setIndex] = useState(0);
 
     const finish = () => navigation.navigate("Language");
@@ -44,7 +37,7 @@ export default function OnboardingScreen() {
     return (
         <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
             <TouchableOpacity style={styles.skip} onPress={finish}>
-                <Text style={styles.skipText}>Skip</Text>
+                <Text style={styles.skipText}>{t.onboarding.skip}</Text>
             </TouchableOpacity>
 
             <FlatList
@@ -62,8 +55,8 @@ export default function OnboardingScreen() {
                             : <View style={[styles.image, styles.imagePlaceholder]}><Text style={{ fontSize: 64 }}>{item.icon}</Text></View>}
                         <View style={styles.textArea}>
                             <View style={styles.iconCircle}><Text style={{ fontSize: 26 }}>{item.icon}</Text></View>
-                            <Text style={styles.title}>{item.title}</Text>
-                            <Text style={styles.desc}>{item.desc}</Text>
+                            <Text style={styles.title}>{t.onboarding[`${item.key}Title`]}</Text>
+                            <Text style={styles.desc}>{t.onboarding[`${item.key}Desc`]}</Text>
                         </View>
                     </View>
                 )}
@@ -76,7 +69,7 @@ export default function OnboardingScreen() {
             </View>
 
             <TouchableOpacity style={styles.nextBtn} onPress={next}>
-                <Text style={styles.nextText}>{index === SLIDES.length - 1 ? "Get Started →" : "Next  ›"}</Text>
+                <Text style={styles.nextText}>{index === SLIDES.length - 1 ? t.onboarding.getStarted : t.onboarding.next}</Text>
             </TouchableOpacity>
         </SafeAreaView>
     );

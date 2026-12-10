@@ -3,6 +3,7 @@ import { BottomTabBarButtonProps, createBottomTabNavigator } from "@react-naviga
 import { StyleSheet, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useLanguage } from "@/src/context/LangaugeContext";
 import { Colors } from "@/src/theme/colors";
 import { MainTabParamList } from "@/src/types/navigation";
 
@@ -25,6 +26,7 @@ function CreateTabButton({ onPress }: BottomTabBarButtonProps) {
 
 export default function BottomTabNavigator() {
     const insets = useSafeAreaInsets();
+    const { t } = useLanguage();
 
     return (
         <Tab.Navigator
@@ -41,22 +43,29 @@ export default function BottomTabNavigator() {
             }}
         >
             <Tab.Screen name="Home" component={HomeScreen}
-                options={{ tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} /> }} />
+                options={{
+                    tabBarLabel: t.tabs.home,
+                    tabBarIcon: ({ color, size }) => <Ionicons name="home-outline" size={size} color={color} />,
+                }} />
 
             <Tab.Screen name="MyEvents" component={MyEventsScreen}
                 options={{
-                    tabBarLabel: "My Events",
+                    tabBarLabel: t.tabs.myEvents,
                     tabBarIcon: ({ color, size }) => <Ionicons name="calendar-outline" size={size} color={color} />,
                 }} />
 
             <Tab.Screen name="Create" component={CreateEvent}
                 options={{
                     tabBarButton: (props) => <CreateTabButton {...props} />,
-                    tabBarLabel: () => null,   
+                    tabBarLabel: () => null,
+                    tabBarAccessibilityLabel: t.tabs.create,
                 }} />
 
             <Tab.Screen name="Profile" component={ProfileScreen}
-                options={{ tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} /> }} />
+                options={{
+                    tabBarLabel: t.tabs.profile,
+                    tabBarIcon: ({ color, size }) => <Ionicons name="person-outline" size={size} color={color} />,
+                }} />
         </Tab.Navigator>
     );
 }

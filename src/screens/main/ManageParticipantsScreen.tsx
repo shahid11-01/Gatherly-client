@@ -1,32 +1,45 @@
 import { Ionicons } from "@expo/vector-icons";
 import { RouteProp, useNavigation, useRoute } from "@react-navigation/native";
 import { useCallback, useEffect, useState } from "react";
-import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getErrorMessage, logError } from "@/src/api/errors";
 import ErrorState from "@/src/components/ui/ErrorState";
 import Loading from "@/src/components/ui/Loading";
+import { useLanguage } from "@/src/context/LangaugeContext";
+import { fmt, Translation } from "@/src/localization";
 import * as participantService from "@/src/services/participantService";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { AppStackParamList } from "@/src/types/navigation";
 import { ParticipantResponse, ParticipantStatus } from "@/src/types/participant";
+import { emitDataChanged } from "@/src/utils/dataEvents";
 import { timeAgo } from "@/src/utils/date";
 
-const TABS: { label: string; value: ParticipantStatus }[] = [
-    { label: "Pending", value: "PENDING" },
-    { label: "Approved", value: "APPROVED" },
-    { label: "Declined", value: "REJECTED" },
-];
+const TABS: ParticipantStatus[] = ["PENDING", "APPROVED", "REJECTED"];
+
+function tabLabel(status: ParticipantStatus, t: Translation): string {
+    if (status === "PENDING") return t.participants.pending;
+    if (status === "APPROVED") return t.participants.approved;
+    return t.participants.declined;
+}
+
+function emptyLabel(status: ParticipantStatus, t: Translation): string {
+    if (status === "PENDING") return t.participants.noPending;
+    if (status === "APPROVED") return t.participants.noApproved;
+    return t.participants.noDeclined;
+}
 
 export default function ManageParticipantsScreen() {
     const route = useRoute<RouteProp<AppStackParamList, "ManageParticipantsScreen">>();
     const navigation = useNavigation();
+    const { t } = useLanguage();
     const { eventId } = route.params;
 
     const [all, setAll] = useState<ParticipantResponse[] | null>(null);
-    const [error, setError] = useState<string | null>(null);
+    //raw error; translated at render time
+    const [error, setError] = useState<unknown>(null);
     const [busyUserId, setBusyUserId] = useState<number | null>(null);
     const [tab, setTab] = useState<ParticipantStatus>("PENDING");
 
@@ -36,36 +49,51 @@ export default function ManageParticipantsScreen() {
             setAll(await participantService.getParticipants(eventId));
         } catch (e) {
             logError("participants", e);
-            setError(getErrorMessage(e, "Could not load participants."));
+            setError(e);
         }
     }, [eventId]);
 
     useEffect(() => { load(); }, [load]);
 
-    //runs one approve/decline/remove action, then reloads the list
+    //runs one approve/decline/remove action, then reloads the list. The participant count shown on the
+    //event screens changes too, so every mounted event list/detail is told to reload ("events").
+    //A failed action also reloads: the list may be out of date (e.g. someone else was approved meanwhile).
     const runAction = async (userId: number, action: () => Promise<void>, failMessage: string) => {
         if (busyUserId !== null) return;
         try {
             setBusyUserId(userId);
             await action();
-            await load();
+            emitDataChanged("events");
         } catch (e) {
-            logError(failMessage, e);
-            alert(getErrorMessage(e, failMessage));
+            logError("participantAction", e);
+            alert(getErrorMessage(e, t, failMessage));
         } finally {
+            await load();
             setBusyUserId(null);
         }
     };
 
-    const approve = (userId: number) => runAction(userId, () => participantService.approveRequest(userId, eventId), "승인 실패");
-    const decline = (userId: number) => runAction(userId, () => participantService.rejectRequest(userId, eventId), "거절 실패");
-    const remove = (userId: number) => runAction(userId, () => participantService.deleteParticipant(userId, eventId), "삭제 실패");
+    const approve = (userId: number) =>
+        runAction(userId, () => participantService.approveRequest(userId, eventId), t.participants.approveFailed);
+    const decline = (userId: number) =>
+        runAction(userId, () => participantService.rejectRequest(userId, eventId), t.participants.declineFailed);
+    const remove = (userId: number, userName: string) =>
+        Alert.alert(t.participants.removeTitle, fmt(t.participants.removeConfirm, { name: userName }), [
+            { text: t.common.cancel, style: "cancel" },
+            {
+                text: t.participants.remove,
+                style: "destructive",
+                onPress: () => runAction(userId, () => participantService.deleteParticipant(userId, eventId), t.participants.removeFailed),
+            },
+        ]);
+
+    const errorMessage = error ? getErrorMessage(error, t, t.participants.loadFailed) : null;
 
     if (!all) {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
-                {error
-                    ? <ErrorState message={error} onRetry={load} onBack={() => navigation.goBack()} />
+                {errorMessage
+                    ? <ErrorState message={errorMessage} onRetry={load} onBack={() => navigation.goBack()} />
                     : <Loading />}
             </SafeAreaView>
         );
@@ -81,7 +109,7 @@ export default function ManageParticipantsScreen() {
                 <TouchableOpacity onPress={() => navigation.goBack()}>
                     <Ionicons name="arrow-back" size={22} color={Colors.light.text} />
                 </TouchableOpacity>
-                <Text style={styles.headerTitle}>Participants</Text>
+                <Text style={styles.headerTitle}>{t.participants.title}</Text>
                 <View style={styles.headerBadge}>
                     <Text style={styles.headerBadgeText}>{countBy("PENDING")}</Text>
                 </View>
@@ -89,12 +117,12 @@ export default function ManageParticipantsScreen() {
 
             {/* Tabs */}
             <View style={styles.tabs}>
-                {TABS.map((t) => {
-                    const active = tab === t.value;
+                {TABS.map((status) => {
+                    const active = tab === status;
                     return (
-                        <TouchableOpacity key={t.value} style={styles.tab} onPress={() => setTab(t.value)}>
+                        <TouchableOpacity key={status} style={styles.tab} onPress={() => setTab(status)}>
                             <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                                {t.label} ({countBy(t.value)})
+                                {tabLabel(status, t)} ({countBy(status)})
                             </Text>
                             {active && <View style={styles.tabUnderline} />}
                         </TouchableOpacity>
@@ -103,9 +131,9 @@ export default function ManageParticipantsScreen() {
             </View>
 
             <ScrollView contentContainerStyle={{ padding: Spacing.lg }}>
-                {error && <ErrorState compact message={error} onRetry={load} />}
+                {errorMessage && <ErrorState compact message={errorMessage} onRetry={load} />}
                 {list.length === 0 ? (
-                    <Text style={styles.empty}>No {tab.toLowerCase()} requests</Text>
+                    <Text style={styles.empty}>{emptyLabel(tab, t)}</Text>
                 ) : (
                     list.map((p) => (
                         <View key={p.participantId} style={styles.card}>
@@ -115,7 +143,7 @@ export default function ManageParticipantsScreen() {
                                 </View>
                                 <View style={{ flex: 1 }}>
                                     <Text style={styles.name}>{p.userName}</Text>
-                                    <Text style={styles.meta}>{timeAgo(p.requestedAt)}</Text>
+                                    <Text style={styles.meta}>{timeAgo(p.requestedAt, t)}</Text>
                                 </View>
                             </View>
 
@@ -123,21 +151,22 @@ export default function ManageParticipantsScreen() {
                             {tab === "PENDING" && (
                                 <View style={styles.actions}>
                                     <TouchableOpacity style={[styles.btn, styles.declineBtn]} onPress={() => decline(p.userId)}>
-                                        <Text style={styles.declineText}>Decline</Text>
+                                        <Text style={styles.declineText}>{t.participants.decline}</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity style={[styles.btn, styles.approveBtn]} onPress={() => approve(p.userId)}>
-                                        <Text style={styles.approveText}>Approve</Text>
+                                        <Text style={styles.approveText}>{t.participants.approve}</Text>
                                     </TouchableOpacity>
                                 </View>
                             )}
                             {tab === "APPROVED" && (
-                                <TouchableOpacity style={styles.iconBtn} onPress={() => remove(p.userId)}>
+                                <TouchableOpacity style={styles.iconBtn} onPress={() => remove(p.userId, p.userName)}
+                                    accessibilityLabel={t.participants.remove} disabled={busyUserId !== null}>
                                     <Ionicons name="person-remove-outline" size={18} color={Colors.light.danger} />
                                 </TouchableOpacity>
                             )}
                             {tab === "REJECTED" && (
                                 <TouchableOpacity style={[styles.btn, styles.approveInstead]} onPress={() => approve(p.userId)}>
-                                    <Text style={styles.approveInsteadText}>Approve Instead</Text>
+                                    <Text style={styles.approveInsteadText}>{t.participants.approveInstead}</Text>
                                 </TouchableOpacity>
                             )}
                         </View>

@@ -1,9 +1,11 @@
 import api from "../api/axios";
-import { ChangePasswordRequest, UpdateUserRequest } from "../types/auth";
-import { toUploadFile } from "../utils/upload";
+import { ChangePasswordRequest, UpdateUserRequest, UpdateUserResponse } from "../types/auth";
+import { toUploadFile, UploadSource } from "../utils/upload";
 
-export async function updateUser(data: UpdateUserRequest): Promise<void> {
-    await api.put("/auth/update", data);
+//회원 정보 수정: returns the updated user (+ new tokens when the email changed)
+export async function updateUser(data: UpdateUserRequest): Promise<UpdateUserResponse> {
+    const response = await api.put<UpdateUserResponse>("/auth/update", data);
+    return response.data;
 }
 
 export async function changePassword(data: ChangePasswordRequest): Promise<void> {
@@ -14,10 +16,10 @@ export async function verifyPassword(password: string): Promise<void> {
     await api.post("/auth/verify", { password });
 }
 
-//프로필 사진 업로드 (authenticated; returns the full image URL)
-export async function uploadProfileImage(uri: string): Promise<string> {
+//프로필 사진 업로드 (authenticated; multipart field "image"; returns the full image URL)
+export async function uploadProfileImage(image: UploadSource): Promise<string> {
     const formData = new FormData();
-    formData.append("image", toUploadFile(uri, "profile.jpg"));
+    formData.append("image", toUploadFile(image, "profile.jpg"));
     const response = await api.post<string>("/auth/user/me/image", formData, {
         headers: { "Content-Type": "multipart/form-data" },
     });

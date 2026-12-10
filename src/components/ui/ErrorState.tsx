@@ -1,6 +1,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import { useLanguage } from "@/src/context/LangaugeContext";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 
@@ -14,18 +15,19 @@ interface ErrorStateProps {
 }
 
 export default function ErrorState({ message, onRetry, onBack, compact = false }: ErrorStateProps) {
+    const { t } = useLanguage();
     return (
         <View style={[styles.container, !compact && styles.full]}>
             <Ionicons name="alert-circle-outline" size={compact ? 22 : 36} color={Colors.light.danger} />
             <Text style={styles.message}>{message}</Text>
             {onRetry && (
                 <TouchableOpacity style={styles.retry} onPress={onRetry}>
-                    <Text style={styles.retryText}>Try again</Text>
+                    <Text style={styles.retryText}>{t.common.tryAgain}</Text>
                 </TouchableOpacity>
             )}
             {onBack && (
                 <TouchableOpacity onPress={onBack} hitSlop={8}>
-                    <Text style={styles.back}>Go back</Text>
+                    <Text style={styles.back}>{t.common.goBack}</Text>
                 </TouchableOpacity>
             )}
         </View>

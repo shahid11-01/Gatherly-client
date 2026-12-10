@@ -1,17 +1,12 @@
 import { Ionicons } from "@expo/vector-icons";
-import { Image, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import RemoteImage from "@/src/components/ui/RemoteImage";
+import { useLanguage } from "@/src/context/LangaugeContext";
+import { fmt } from "@/src/localization";
 import { Colors } from "@/src/theme/colors";
-import { CATEGORY_LABELS } from "@/src/constants/categories";
 import { EventResponse } from "@/src/types/event";
-
-
-function formatDate(iso: string) {
-    const d = new Date(iso);
-    const date = d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-    const time = d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-    return `${date} · ${time}`;
-}
+import { formatEventDate } from "@/src/utils/date";
 
 type Props = {
     event: EventResponse;
@@ -20,23 +15,22 @@ type Props = {
 };
 
 export default function EventCard({ event, variant = "list", onPress }: Props) {
+    const { t, locale } = useLanguage();
     const image = event.imageUrls?.[0];
+    const category = t.categories[event.category] ?? event.category;
 
     if (variant === "featured") {
         return (
             <TouchableOpacity style={styles.featuredCard} activeOpacity={0.9} onPress={onPress}>
-                {image
-                    ? <Image source={{ uri: image }} style={styles.featuredImage} />
-                    
-                    : <View style={[styles.featuredImage, styles.placeholder]} />}
+                <RemoteImage uri={image} style={styles.featuredImage} fallbackStyle={styles.placeholder} />
                 <View style={styles.overlay}>
                     <View style={styles.badge}>
-                        <Text style={styles.badgeText}>{CATEGORY_LABELS[event.category]}</Text>
+                        <Text style={styles.badgeText}>{category}</Text>
                     </View>
                     <Text style={styles.featuredTitle}>{event.title}</Text>
-                    <Text style={styles.featuredMeta}>{formatDate(event.startDate)}</Text>
+                    <Text style={styles.featuredMeta}>{formatEventDate(event.startDate, locale)}</Text>
                     <Text style={styles.featuredMeta}>
-                        {event.participantCount}/{event.maxParticipants} going
+                        {fmt(t.event.going, { count: event.participantCount, max: event.maxParticipants })}
                     </Text>
                 </View>
             </TouchableOpacity>
@@ -45,13 +39,11 @@ export default function EventCard({ event, variant = "list", onPress }: Props) {
 
     return (
         <TouchableOpacity style={styles.listCard} activeOpacity={0.9} onPress={onPress}>
-            {image
-                ? <Image source={{ uri: image }} style={styles.listImage} />
-                : <View style={[styles.listImage, styles.placeholder]} />}
+            <RemoteImage uri={image} style={styles.listImage} fallbackStyle={styles.placeholder} />
             <View style={{ flex: 1 }}>
-                <Text style={styles.listCategory}>{CATEGORY_LABELS[event.category]}</Text>
+                <Text style={styles.listCategory}>{category}</Text>
                 <Text style={styles.listTitle} numberOfLines={1}>{event.title}</Text>
-                <Text style={styles.listMeta}>{formatDate(event.startDate)}</Text>
+                <Text style={styles.listMeta}>{formatEventDate(event.startDate, locale)}</Text>
             </View>
             <View style={styles.countBox}>
                 <Ionicons name="people-outline" size={14} color={Colors.light.textSecondary} />

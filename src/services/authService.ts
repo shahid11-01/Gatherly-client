@@ -1,6 +1,5 @@
 import api from "../api/axios";
 import { AuthResponse, GoogleLoginRequest, KakaoLoginRequest, LoginRequest, SignupRequest, User } from "../types/auth";
-import { getRefreshToken } from "../utils/tokenStorage";
 
 // Token refresh lives in src/api/axios.ts (interceptor), not here.
 
@@ -27,10 +26,9 @@ export async function kakaoLogin(data: KakaoLoginRequest): Promise<AuthResponse>
     return response.data;
 }
 
-//로그아웃: refresh token is sent in the body only (public endpoint, no Authorization header)
-export async function logout(): Promise<void> {
-    const refreshToken = await getRefreshToken();
-    if (!refreshToken) return;
+//로그아웃: refresh token is sent in the body only (public endpoint, no Authorization header).
+//The caller reads the token before clearing local storage and passes it in.
+export async function logout(refreshToken: string): Promise<void> {
     await api.post("/auth/logout", { refreshToken });
 }
 

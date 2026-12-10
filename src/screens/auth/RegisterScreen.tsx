@@ -39,7 +39,7 @@ export default function RegisterScreen() {
             navigation.navigate("Login");        // ✅ go to login
         } catch (error) {
             // shows "이미 사용중인 이메일" (duplicate) or any backend message
-            alert(getErrorMessage(error, t.registerFailed));
+            alert(getErrorMessage(error, t, t.registerFailed));
         }
     };
 
@@ -65,7 +65,7 @@ export default function RegisterScreen() {
                 />
                 <InputField
                     label={t.phone}
-                    placeholder="010-1234-5678"
+                    placeholder={t.phonePlaceholder}
                     value={userPhone}
                     onChangeText={setUserPhone}
                     keyboardType="phone-pad"

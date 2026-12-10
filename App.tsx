@@ -1,4 +1,5 @@
 import { AuthProvider } from "./src/context/AuthContext";
+import { ToastProvider } from "./src/components/ui/Toast";
 import { LanguageProvider } from "./src/context/LangaugeContext";
 import RootNavigator from "./src/navigation/RootNavigator";
 
@@ -11,7 +12,11 @@ export default function App() {
 
             <AuthProvider>
 
-                <RootNavigator />
+                <ToastProvider>
+
+                    <RootNavigator />
+
+                </ToastProvider>
 
             </AuthProvider>
 

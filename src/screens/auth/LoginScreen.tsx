@@ -50,7 +50,7 @@ export default function LoginScreen() {
             await login(email, password);
         } catch (e) {
             // AuthContext already logged it (without credentials)
-            alert(getErrorMessage(e, "Login failed. Please check your email and password."));
+            alert(getErrorMessage(e, t, t.loginFailed));
         }
     };
     const handleRegister = () => {
@@ -84,17 +84,17 @@ export default function LoginScreen() {
                 {/* 비밀번호 찾기 */}
                 <TouchableOpacity style={styles.forgotContainer}>
                     <Text style={styles.forgotText}>
-                        Forgot Password?
+                        {t.forgotPassword}
                     </Text>
                 </TouchableOpacity>
                 
                  <PrimaryButton
-                    title="Login"
+                    title={t.signIn}
                     onPress={handleLogin}
               />
             </View>
             <Divider
-                text="or Continue with"
+                text={t.orContinue}
             />
 
             <View style={styles.socialContainer}>
@@ -116,13 +116,13 @@ export default function LoginScreen() {
             <View style={styles.bottomContainer}>
 
                 <Text style={styles.bottomText}>
-                    Don&apos;t have an account?
+                    {t.noAccount}
                 </Text>
 
                 <TouchableOpacity onPress={handleRegister}>
 
                     <Text style={styles.signUpText}>
-                        Sign Up
+                        {t.signUp}
                     </Text>
 
                 </TouchableOpacity>

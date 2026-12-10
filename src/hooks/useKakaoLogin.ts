@@ -1,5 +1,6 @@
 import { getErrorMessage, logError } from "@/src/api/errors";
 import { useAuth } from "@/src/context/AuthContext";
+import { useLanguage } from "@/src/context/LangaugeContext";
 import { login as kakaoSdkLogin } from "@react-native-seoul/kakao-login";
 
 // @react-native-seoul/kakao-login 5.x rejects every Android error with code "RNKakaoLogins",
@@ -12,6 +13,7 @@ function isKakaoCancel(e: unknown): boolean {
 
 export function useKakaoLogin() {
     const { kakaoLogin } = useAuth();
+    const { t } = useLanguage();
 
     const signInWithKakao = async () => {
         try {
@@ -24,7 +26,7 @@ export function useKakaoLogin() {
             if (isKakaoCancel(e)) return;
             // "Android keyHash validation failed" = key hash not registered on developers.kakao.com
             logError("Kakao sign-in", e);
-            alert(getErrorMessage(e, "Kakao login failed"));
+            alert(getErrorMessage(e, t, t.kakaoLoginFailed));
         }
     };
     return { signInWithKakao };

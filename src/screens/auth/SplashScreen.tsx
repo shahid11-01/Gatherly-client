@@ -1,13 +1,22 @@
+import { useLanguage } from "@/src/context/LangaugeContext";
 import { Colors } from "@/src/theme/colors";
+import { EventCategory } from "@/src/types/event";
 import { AuthStackParamList } from "@/src/types/navigation";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import { StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-const CHIPS = ["🎵 Music", "🖥 Tech", "🌿 Outdoors", "🎨 Art", "🍕 Food"];
+const CHIPS: { emoji: string; category: EventCategory }[] = [
+    { emoji: "🎵", category: "MUSIC" },
+    { emoji: "🖥", category: "TECH" },
+    { emoji: "🌿", category: "OUTDOOR" },
+    { emoji: "🎨", category: "ARTS" },
+    { emoji: "🍕", category: "FOOD_AND_DRINK" },
+];
 
 export default function SplashScreen() {
     const navigation = useNavigation<NativeStackNavigationProp<AuthStackParamList>>();
+    const { t } = useLanguage();
 
     return (
         <View style={styles.container}>
@@ -15,18 +24,18 @@ export default function SplashScreen() {
                 <Text style={{ fontSize: 44 }}>🎉</Text>
             </View>
             <Text style={styles.title}>Gatherly</Text>
-            <Text style={styles.tagline}>Discover events. Meet people.</Text>
+            <Text style={styles.tagline}>{t.splash.tagline}</Text>
 
             <View style={styles.chips}>
                 {CHIPS.map((c) => (
-                    <View key={c} style={styles.chip}>
-                        <Text style={styles.chipText}>{c}</Text>
+                    <View key={c.category} style={styles.chip}>
+                        <Text style={styles.chipText}>{c.emoji} {t.categories[c.category]}</Text>
                     </View>
                 ))}
             </View>
 
             <TouchableOpacity style={styles.btn} onPress={() => navigation.navigate("Onboarding")}>
-                <Text style={styles.btnText}>Get Started →</Text>
+                <Text style={styles.btnText}>{t.splash.getStarted}</Text>
             </TouchableOpacity>
         </View>
     );

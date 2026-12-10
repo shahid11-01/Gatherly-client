@@ -1,19 +1,28 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
 import * as ImagePicker from "expo-image-picker";
 import { useState } from "react";
-import { Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getErrorMessage, logError } from "@/src/api/errors";
+import RemoteImage from "@/src/components/ui/RemoteImage";
 import { useAuth } from "@/src/context/AuthContext";
+import { useLanguage } from "@/src/context/LangaugeContext";
+import { fmt, translate } from "@/src/localization";
 import * as userService from "@/src/services/userService";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
+import { AppStackParamList } from "@/src/types/navigation";
+import { validateEmail, validateName, validatePhone } from "@/src/utils/validation";
+
+const PROVIDER_NAMES = { GOOGLE: "Google", KAKAO: "Kakao", LOCAL: "" } as const;
 
 export default function EditProfileScreen() {
-    const navigation = useNavigation();
-    const { user, refreshUser } = useAuth();
+    const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
+    const { user, refreshUser, updateProfile } = useAuth();
+    const { t } = useLanguage();
 
     const [userName, setUserName] = useState(user?.userName ?? "");
     const [email, setEmail] = useState(user?.email ?? "");
@@ -27,6 +36,9 @@ export default function EditProfileScreen() {
 
     const isLocal = user?.provider === "LOCAL";
 
+    //back to the Profile tab (EditProfile is opened from there; popTo also works if it was not)
+    const backToProfile = () => navigation.popTo("MainTabs", { screen: "Profile" });
+
 
     const pickPhoto = async () => {
         if (busy) return;
@@ -34,30 +46,41 @@ export default function EditProfileScreen() {
             const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
             if (res.canceled) return;
             setBusy("photo");
-            const url = await userService.uploadProfileImage(res.assets[0].uri);
+            const asset = res.assets[0];
+            const url = await userService.uploadProfileImage({
+                uri: asset.uri, mimeType: asset.mimeType, fileName: asset.fileName,
+            });
             setPhoto(url);
-            alert("사진이 변경되었습니다");
+            alert(t.editProfile.photoUpdated);
             await refreshUser();
         } catch (e) {
             logError("uploadProfileImage", e);
-            alert(getErrorMessage(e, "사진 업로드 실패"));
+            alert(getErrorMessage(e, t, t.editProfile.photoUploadFailed));
         } finally {
             setBusy(null);
         }
     };
 
     const handleSave = async () => {
-        if (busy) return;
-        if (!userName || !email) { alert("이름과 이메일은 필수입니다"); return; }
+        if (busy || !user) return;
+        const name = userName.trim();
+        const phone = userPhone.trim();
+        //social accounts: the email is managed by Google/Kakao, so the current one is always sent back
+        const newEmail = isLocal ? email.trim() : user.email;
+        if (!name) { alert(t.editProfile.nameRequired); return; }
+        const invalid = validateName(name)
+            ?? (isLocal ? validateEmail(newEmail) : null)
+            ?? (phone ? validatePhone(phone) : null);
+        if (invalid) { alert(translate(t, invalid)); return; }
         try {
             setBusy("profile");
-            await userService.updateUser({ userName, email, userPhone });
-            await refreshUser();
-            alert("정보가 수정되었습니다");
-            navigation.goBack();
+            //updates the server, stores new tokens if the email changed, and refreshes the signed-in user
+            await updateProfile({ userName: name, email: newEmail, userPhone: phone });
+            alert(t.editProfile.updated);
+            backToProfile();
         } catch (e) {
             logError("updateUser", e);
-            alert(getErrorMessage(e, "수정 실패"));
+            alert(getErrorMessage(e, t, t.editProfile.updateFailed));
         } finally {
             setBusy(null);
         }
@@ -65,16 +88,18 @@ export default function EditProfileScreen() {
 
     const handleChangePassword = async () => {
         if (busy) return;
-        if (!currentPassword || !newPassword) { alert("비밀번호를 입력하세요"); return; }
-        if (newPassword !== confirmPassword) { alert("새 비밀번호가 일치하지 않습니다"); return; }
+        if (!currentPassword || !newPassword) { alert(t.editProfile.passwordRequired); return; }
+        if (newPassword !== confirmPassword) { alert(t.editProfile.passwordMismatch); return; }
         try {
             setBusy("password");
             await userService.changePassword({ currentPassword, newPassword });
-            alert("비밀번호가 변경되었습니다");
             setCurrentPassword(""); setNewPassword(""); setConfirmPassword("");
+            alert(t.editProfile.passwordChanged);
+            //the backend keeps the current tokens valid after a password change, so the user stays signed in
+            backToProfile();
         } catch (e) {
             logError("changePassword", e);
-            alert(getErrorMessage(e, "비밀번호 변경 실패"));
+            alert(getErrorMessage(e, t, t.editProfile.passwordChangeFailed));
         } finally {
             setBusy(null);
         }
@@ -87,51 +112,59 @@ export default function EditProfileScreen() {
                     <TouchableOpacity onPress={() => navigation.goBack()}>
                         <Ionicons name="arrow-back" size={22} color={Colors.light.text} />
                     </TouchableOpacity>
-                    <Text style={styles.headerTitle}>Edit Profile</Text>
+                    <Text style={styles.headerTitle}>{t.editProfile.title}</Text>
                     <View style={{ width: 22 }} />
                 </View>
 
                 {/* Photo */}
                 <View style={styles.photoWrap}>
-                    {photo
-                        ? <Image source={{ uri: photo }} style={styles.avatar} />
-                        : <View style={[styles.avatar, styles.avatarPlaceholder]}>
-                            <Ionicons name="person" size={36} color={Colors.light.muted} />
-                          </View>}
+                    <RemoteImage
+                        uri={photo}
+                        style={styles.avatar}
+                        fallbackStyle={styles.avatarPlaceholder}
+                        fallback={<Ionicons name="person" size={36} color={Colors.light.muted} />}
+                    />
                     <TouchableOpacity style={styles.cameraBtn} onPress={pickPhoto}>
                         <Ionicons name="camera" size={16} color={Colors.light.white} />
                     </TouchableOpacity>
                 </View>
-                <Text style={styles.changePhoto} onPress={pickPhoto}>Change Photo</Text>
+                <Text style={styles.changePhoto} onPress={pickPhoto}>{t.editProfile.changePhoto}</Text>
 
                 {/* Fields */}
-                <Text style={styles.label}>Full Name</Text>
-                <TextInput style={styles.input} value={userName} onChangeText={setUserName} placeholder="Full name" />
+                <Text style={styles.label}>{t.fullName}</Text>
+                <TextInput style={styles.input} value={userName} onChangeText={setUserName}
+                    placeholder={t.editProfile.fullNamePlaceholder} />
 
-                <Text style={styles.label}>Email</Text>
-                <TextInput editable={isLocal} style={styles.input} value={email} onChangeText={setEmail}
-                    keyboardType="email-address" autoCapitalize="none" placeholder="Email" />
+                <Text style={styles.label}>{t.email}</Text>
+                <TextInput editable={isLocal} style={[styles.input, !isLocal && styles.inputReadOnly]}
+                    value={email} onChangeText={setEmail}
+                    keyboardType="email-address" autoCapitalize="none" placeholder={t.email} />
+                {!isLocal && user && (
+                    <Text style={styles.hint}>
+                        {fmt(t.editProfile.emailLocked, { provider: PROVIDER_NAMES[user.provider] })}
+                    </Text>
+                )}
 
-                <Text style={styles.label}>Phone</Text>
+                <Text style={styles.label}>{t.editProfile.phone}</Text>
                 <TextInput style={styles.input} value={userPhone} onChangeText={setUserPhone}
-                    keyboardType="phone-pad" placeholder="010-1234-5678" />
+                    keyboardType="phone-pad" placeholder={t.phonePlaceholder} />
 
                 <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-                    <Text style={styles.saveText}>{busy === "profile" ? "Saving..." : "Save Changes"}</Text>
+                    <Text style={styles.saveText}>{busy === "profile" ? t.common.saving : t.common.saveChanges}</Text>
                 </TouchableOpacity>
 
                 {/* Password section */}
                 {isLocal && (
                     <>
-                         <Text style={styles.section}>Change Password</Text>
+                         <Text style={styles.section}>{t.editProfile.changePassword}</Text>
                         <TextInput style={styles.input} value={currentPassword} onChangeText={setCurrentPassword}
-                            secureTextEntry placeholder="Current password" />
+                            secureTextEntry placeholder={t.editProfile.currentPassword} />
                         <TextInput style={styles.input} value={newPassword} onChangeText={setNewPassword}
-                            secureTextEntry placeholder="New password" />
+                            secureTextEntry placeholder={t.editProfile.newPassword} />
                         <TextInput style={styles.input} value={confirmPassword} onChangeText={setConfirmPassword}
-                            secureTextEntry placeholder="Confirm new password" />
+                            secureTextEntry placeholder={t.editProfile.confirmPassword} />
                         <TouchableOpacity style={[styles.saveBtn, styles.pwBtn]} onPress={handleChangePassword}>
-                            <Text style={styles.saveText}>{busy === "password" ? "Updating..." : "Update Password"}</Text>
+                            <Text style={styles.saveText}>{busy === "password" ? t.editProfile.updating : t.editProfile.updatePassword}</Text>
                         </TouchableOpacity>
                     </>
                 )}
@@ -154,5 +187,7 @@ const styles = StyleSheet.create({
     saveBtn: { backgroundColor: Colors.light.primary, borderRadius: 12, padding: 16, alignItems: "center", marginTop: Spacing.lg },
     pwBtn: { backgroundColor: Colors.light.text },
     saveText: { color: Colors.light.white, fontWeight: "700", fontSize: 16 },
+    inputReadOnly: { backgroundColor: Colors.light.surfaceMuted, color: Colors.light.textSecondary },
+    hint: { color: Colors.light.textSecondary, fontSize: 12, marginTop: 2 },
     section: { fontSize: 16, fontWeight: "800", marginTop: Spacing.xl, marginBottom: 8 },
 });

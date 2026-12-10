@@ -1,11 +1,15 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { ReactNode } from "react";
-import { Image, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
+import RemoteImage from "@/src/components/ui/RemoteImage";
+import { useLanguage } from "@/src/context/LangaugeContext";
+import { fmt } from "@/src/localization";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { EventResponse } from "@/src/types/event";
+import { formatDateTime } from "@/src/utils/date";
 
 interface EventDetailsViewProps {
     event: EventResponse;
@@ -17,6 +21,7 @@ interface EventDetailsViewProps {
 //shared body of EventDetailScreen and HostedEventScreen
 export default function EventDetailsView({ event, isHost = false, footer }: EventDetailsViewProps) {
     const navigation = useNavigation();
+    const { t, locale } = useLanguage();
 
     const filled = event.participantCount ?? 0;
     const max = event.maxParticipants;
@@ -28,39 +33,37 @@ export default function EventDetailsView({ event, isHost = false, footer }: Even
         <View style={styles.container}>
             <ScrollView>
                 <View>
-                    {hero
-                        ? <Image source={{ uri: hero }} style={styles.hero} />
-                        : <View style={[styles.hero, styles.heroPlaceholder]} />}
+                    <RemoteImage uri={hero} style={styles.hero} fallbackStyle={styles.heroPlaceholder} />
                     <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
                         <Ionicons name="arrow-back" size={22} color={Colors.light.white} />
                     </TouchableOpacity>
                 </View>
 
                 <View style={{ padding: Spacing.lg }}>
-                    <Text style={styles.category}>{event.category}</Text>
+                    <Text style={styles.category}>{t.categories[event.category] ?? event.category}</Text>
                     <Text style={styles.title}>{event.title}</Text>
 
-                    <Text style={styles.hostLabel}>HOSTED BY</Text>
-                    <Text style={styles.hostName}>{event.hostName}{isHost ? " (You)" : ""}</Text>
+                    <Text style={styles.hostLabel}>{t.event.hostedBy}</Text>
+                    <Text style={styles.hostName}>{event.hostName}{isHost ? t.event.you : ""}</Text>
 
                     <View style={styles.infoRow}>
                         <View style={styles.infoBox}>
-                            <Text style={styles.infoLabel}>START DATE</Text>
-                            <Text style={styles.infoValue}>{new Date(event.startDate).toLocaleString()}</Text>
-                            <Text style={styles.infoLabel}>END DATE</Text>
-                            <Text style={styles.infoValue}>{new Date(event.endDate).toLocaleString()}</Text>
+                            <Text style={styles.infoLabel}>{t.event.startDate}</Text>
+                            <Text style={styles.infoValue}>{formatDateTime(event.startDate, locale)}</Text>
+                            <Text style={styles.infoLabel}>{t.event.endDate}</Text>
+                            <Text style={styles.infoValue}>{formatDateTime(event.endDate, locale)}</Text>
                         </View>
                     </View>
 
                     <Text style={styles.description}>{event.description}</Text>
 
                     <View style={styles.participantsBox}>
-                        <Text style={styles.infoLabel}>PARTICIPANTS</Text>
-                        <Text style={styles.spots}>{filled} / {max} spots filled</Text>
+                        <Text style={styles.infoLabel}>{t.event.participants}</Text>
+                        <Text style={styles.spots}>{fmt(t.event.spotsFilled, { filled, max })}</Text>
                         <View style={styles.progressTrack}>
                             <View style={[styles.progressFill, { width: `${pct}%` }]} />
                         </View>
-                        <Text style={styles.left}>{left} left</Text>
+                        <Text style={styles.left}>{fmt(t.event.spotsLeft, { count: left })}</Text>
                     </View>
                 </View>
             </ScrollView>

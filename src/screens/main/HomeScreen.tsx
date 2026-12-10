@@ -1,44 +1,53 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
 import { NativeStackNavigationProp } from "@react-navigation/native-stack";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
     ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { getErrorMessage, logError } from "@/src/api/errors";
+import { useDataChanged } from "@/src/utils/dataEvents";
 import EventCard from "@/src/components/common/EventCard";
 import ErrorState from "@/src/components/ui/ErrorState";
 import { EVENT_CATEGORIES } from "@/src/constants/categories";
 import { useAuth } from "@/src/context/AuthContext";
+import { useLanguage } from "@/src/context/LangaugeContext";
+import { fmt, Translation } from "@/src/localization";
 import * as eventService from "@/src/services/eventService";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { EventCategory, EventResponse } from "@/src/types/event";
 import { AppStackParamList } from "@/src/types/navigation";
 
-//"All" + the first seven categories
-const CATEGORIES: { label: string; value: EventCategory | null }[] = [
-    { label: "All", value: null },
-    ...EVENT_CATEGORIES.slice(0, 7),
-];
+//"All" (null) + the first seven categories
+const CATEGORIES: (EventCategory | null)[] = [null, ...EVENT_CATEGORIES.slice(0, 7)];
+
+function greeting(t: Translation): string {
+    const hour = new Date().getHours();
+    if (hour < 12) return t.home.goodMorning;
+    if (hour < 18) return t.home.goodAfternoon;
+    return t.home.goodEvening;
+}
 
 export default function HomeScreen() {
     const { user } = useAuth();
+    const { t } = useLanguage();
     const navigation = useNavigation<NativeStackNavigationProp<AppStackParamList>>();
 
     const [featured, setFeatured] = useState<EventResponse[]>([]);
     const [nearby, setNearby] = useState<EventResponse[]>([]);
     const [selected, setSelected] = useState<EventCategory | null>(null);
     const [loading, setLoading] = useState(true);
-    const [error, setError] = useState<string | null>(null);
+    //raw errors; messages are translated at render time
+    const [error, setError] = useState<unknown>(null);
 
     // search
     const [query, setQuery] = useState("");
     const [results, setResults] = useState<EventResponse[]>([]);
     const [searching, setSearching] = useState(false);
-    const [searchError, setSearchError] = useState<string | null>(null);
+    const [searchError, setSearchError] = useState<unknown>(null);
 
     const loadFeatured = useCallback(async () => {
         try {
@@ -50,24 +59,34 @@ export default function HomeScreen() {
         }
     }, []);
 
+    //"All" (null) = every event, newest first; a category filters the same list.
+    //(It used to call /event/nearby, which only returns events that have not started yet, so events
+    //created today but already started never showed up under "All".)
+    //Only the latest request may update the list: a slow "All" response must not overwrite a
+    //category that was picked after it (and the other way round).
+    const requestId = useRef(0);
     const loadNearby = useCallback(async (cat: EventCategory | null) => {
+        const id = ++requestId.current;
         try {
             setLoading(true);
             setError(null);
-            const res = cat
-                ? await eventService.getEvents(0, cat)
-                : await eventService.getNearby(0);
-            setNearby(res.events);
+            const res = await eventService.getEvents(0, cat ?? undefined);
+            if (id === requestId.current) setNearby(res.events);
         } catch (e) {
-            logError("nearby", e);
-            setError(getErrorMessage(e, "Could not load events."));
+            logError("events", e);
+            if (id === requestId.current) setError(e);
         } finally {
-            setLoading(false);
+            if (id === requestId.current) setLoading(false);
         }
     }, []);
 
     useEffect(() => { loadFeatured(); }, [loadFeatured]);
     useEffect(() => { loadNearby(selected); }, [selected, loadNearby]);
+    //a deleted or edited event must not stay on the home lists
+    useDataChanged(["events"], () => {
+        loadFeatured();
+        loadNearby(selected);
+    });
 
     // debounced search: runs 400ms after the user stops typing
     useEffect(() => {
@@ -81,7 +100,7 @@ export default function HomeScreen() {
             } catch (e) {
                 logError("search", e);
                 setResults([]);
-                setSearchError(getErrorMessage(e, "Search failed."));
+                setSearchError(e);
             } finally {
                 setSearching(false);
             }
@@ -96,14 +115,14 @@ export default function HomeScreen() {
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
             <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: Spacing.lg }}>
-                <Text style={styles.greeting}>Good morning 👋</Text>
-                <Text style={styles.name}>{user?.userName ?? "there"}</Text>
+                <Text style={styles.greeting}>{greeting(t)}</Text>
+                <Text style={styles.name}>{user?.userName ?? t.home.fallbackName}</Text>
 
                 {/* Search */}
                 <View style={styles.search}>
                     <Ionicons name="search" size={18} color={Colors.light.muted} />
                     <TextInput
-                        placeholder="Search events..."
+                        placeholder={t.home.searchPlaceholder}
                         style={{ flex: 1 }}
                         value={query}
                         onChangeText={setQuery}
@@ -119,13 +138,13 @@ export default function HomeScreen() {
                 {isSearching ? (
                     /* ---- Search results ---- */
                     <>
-                        <Text style={styles.section}>Search Results</Text>
+                        <Text style={styles.section}>{t.home.searchResults}</Text>
                         {searching ? (
                             <ActivityIndicator color={Colors.light.primary} style={{ marginTop: 20 }} />
                         ) : searchError ? (
-                            <ErrorState compact message={searchError} />
+                            <ErrorState compact message={getErrorMessage(searchError, t, t.home.searchFailed)} />
                         ) : results.length === 0 ? (
-                            <Text style={styles.empty}>No results for “{query}”</Text>
+                            <Text style={styles.empty}>{fmt(t.home.noResults, { query })}</Text>
                         ) : (
                             results.map((ev) => (
                                 <EventCard key={ev.eventId} event={ev} onPress={() => openEvent(ev.eventId)} />
@@ -135,36 +154,38 @@ export default function HomeScreen() {
                 ) : (
                     /* ---- Normal home ---- */
                     <>
-                        <Text style={styles.section}>Categories</Text>
+                        <Text style={styles.section}>{t.home.categories}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>
                             {CATEGORIES.map((c) => {
-                                const active = selected === c.value;
+                                const active = selected === c;
                                 return (
                                     <TouchableOpacity
-                                        key={c.label}
+                                        key={c ?? "ALL"}
                                         style={[styles.chip, active && styles.chipActive]}
-                                        onPress={() => setSelected(c.value)}
+                                        onPress={() => setSelected(c)}
                                     >
-                                        <Text style={active ? styles.chipTextActive : styles.chipText}>{c.label}</Text>
+                                        <Text style={active ? styles.chipTextActive : styles.chipText}>
+                                            {c ? t.categories[c] : t.home.all}
+                                        </Text>
                                     </TouchableOpacity>
                                 );
                             })}
                         </ScrollView>
 
-                        <Text style={styles.section}>Featured Events</Text>
+                        <Text style={styles.section}>{t.home.featuredEvents}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>
                             {featured.map((ev) => (
                                 <EventCard key={ev.eventId} event={ev} variant="featured" onPress={() => openEvent(ev.eventId)} />
                             ))}
                         </ScrollView>
 
-                        <Text style={styles.section}>{selected ? "Events" : "Nearby Events"}</Text>
+                        <Text style={styles.section}>{selected ? t.categories[selected] : t.home.recentEvents}</Text>
                         {loading ? (
                             <ActivityIndicator color={Colors.light.primary} style={{ marginTop: 20 }} />
                         ) : error ? (
-                            <ErrorState compact message={error} onRetry={() => loadNearby(selected)} />
+                            <ErrorState compact message={getErrorMessage(error, t, t.home.loadFailed)} onRetry={() => loadNearby(selected)} />
                         ) : nearby.length === 0 ? (
-                            <Text style={styles.empty}>No events found</Text>
+                            <Text style={styles.empty}>{t.home.noEvents}</Text>
                         ) : (
                             nearby.map((ev) => (
                                 <EventCard key={ev.eventId} event={ev} onPress={() => openEvent(ev.eventId)} />

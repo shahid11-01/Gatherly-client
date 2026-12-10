@@ -1,7 +1,8 @@
 import { setSessionExpiredHandler } from "@/src/api/axios";
 import { getStatus, logError } from "@/src/api/errors";
 import * as authService from "@/src/services/authService";
-import { AuthResponse, User } from "@/src/types/auth";
+import * as userService from "@/src/services/userService";
+import { AuthResponse, UpdateUserRequest, User } from "@/src/types/auth";
 import { getAccessToken, getRefreshToken, removeTokens, saveTokens } from "@/src/utils/tokenStorage";
 import {
     createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState,
@@ -21,6 +22,8 @@ interface AuthContextType {
     logout: () => Promise<void>;
     restoreSession: () => Promise<void>;
     refreshUser: () => Promise<void>;
+    //saves the profile on the server and updates the signed-in user right away (no re-login needed)
+    updateProfile: (data: UpdateUserRequest) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | null>(null);
@@ -114,16 +117,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     }, []);
 
+    // Local logout never depends on the network: tokens and auth state are cleared first
+    // (RootNavigator then swaps to the Login stack), and the backend is told afterwards.
+    // A failed or slow /auth/logout call is only logged.
     const logout = useCallback(async () => {
+        let refreshToken: string | null = null;
         try {
-            setLoading(true);
-            await authService.logout();
+            refreshToken = await getRefreshToken();
         } catch (error) {
-            logError("logout", error);
-        } finally {
+            logError("logout:readToken", error);
+        }
+        try {
             await removeTokens();
-            clearSession();
-            setLoading(false);
+        } catch (error) {
+            logError("logout:removeTokens", error);
+        }
+        setSessionExpired(false);
+        clearSession();
+
+        if (refreshToken) {
+            authService.logout(refreshToken).catch((error) => logError("logout", error));
         }
     }, [clearSession]);
 
@@ -135,12 +148,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
     }, []);
 
+    // Screens read the user (name, email, phone, photo) from this state, which comes from /auth/user/me,
+    // never from the JWT (whose only claim is the email as subject). After a profile update:
+    // 1. new tokens are stored first when the email changed (the old ones point at the old email),
+    // 2. the user returned by the server is applied immediately,
+    // 3. /auth/user/me is read again so the state matches the database exactly.
+    const updateProfile = useCallback(async (data: UpdateUserRequest) => {
+        const response = await userService.updateUser(data);
+        if (response.accessToken && response.refreshToken) {
+            await saveTokens(response.accessToken, response.refreshToken);
+        }
+        if (response.user) setUser(response.user);
+        try {
+            setUser(await authService.getCurrentUser());
+        } catch (error) {
+            //the update itself succeeded; the returned user is already shown
+            logError("updateProfile:me", error);
+        }
+    }, []);
+
     const value = useMemo<AuthContextType>(() => ({
         user, loading, initializing, isAuthenticated, sessionExpired,
-        login, googleLogin, kakaoLogin, register, logout, restoreSession, refreshUser,
+        login, googleLogin, kakaoLogin, register, logout, restoreSession, refreshUser, updateProfile,
     }), [
         user, loading, initializing, isAuthenticated, sessionExpired,
-        login, googleLogin, kakaoLogin, register, logout, restoreSession, refreshUser,
+        login, googleLogin, kakaoLogin, register, logout, restoreSession, refreshUser, updateProfile,
     ]);
 
     return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

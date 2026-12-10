@@ -22,8 +22,15 @@ export default function LanguageScreen() {
    
    const navigation = useNavigation<NavigationProp>();
 
-   const {language, setLanguage, t} = useLanguage();
-   
+   const {language, setLanguage, t, completeIntro} = useLanguage();
+
+   // The language is already saved when a card is tapped. Continue finishes the first-launch intro,
+   // so Splash/Onboarding/Language are never shown again (not even after logout).
+   const handleContinue = async () => {
+      navigation.reset({ index: 0, routes: [{ name: "Login" }] });
+      await completeIntro();
+   };
+
     return (
       <SafeAreaView style={styles.container}>
          <View style={styles.content}>
@@ -37,21 +44,21 @@ export default function LanguageScreen() {
             <LanguageCard
                   code="GB"
                   title="English"
-                  subtitle="English"
+                  subtitle={t.languages.en}
                   selected= {language === "en"}
                   onPress={() => setLanguage("en")}
             />
             <LanguageCard
                   code="KR"
                   title="한국어"
-                  subtitle="Korean"
+                  subtitle={t.languages.ko}
                   selected={language === "ko"}
                   onPress={() => setLanguage("ko")}
             />
             <LanguageCard
                   code="AZ"
                   title="Azərbaycan dili"
-                  subtitle="Azerbaijani"
+                  subtitle={t.languages.az}
                   selected={language === "az"}
                   onPress={() => setLanguage("az")}
             />
@@ -59,9 +66,8 @@ export default function LanguageScreen() {
          <View style={styles.buttonContainer}>
             <PrimaryButton
                title={t.continue}
-               //onPress={() => {}}  ->>
-               onPress={() => navigation.navigate("Login")}
                //Continue 버튼 누르면 로그인 화면으로 이동한다
+               onPress={handleContinue}
                />
          </View>
       </SafeAreaView>

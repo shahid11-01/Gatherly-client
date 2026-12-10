@@ -42,6 +42,14 @@ export interface UpdateUserRequest {
     email: string;
 }
 
+//회원 정보 수정 응답 (UpdateUserResponse). The tokens are only present when the email changed:
+//the JWT subject is the email, so the old tokens no longer identify the user.
+export interface UpdateUserResponse {
+    user: User;
+    accessToken: string | null;
+    refreshToken: string | null;
+}
+
 //비밀번호 변경 (ChangePasswordRequest)
 export interface ChangePasswordRequest {
     currentPassword: string;

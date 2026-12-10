@@ -1,405 +1,298 @@
 import { Ionicons } from "@expo/vector-icons";
 import { useNavigation } from "@react-navigation/native";
-import { useCallback, useEffect, useRef, useState } from "react";
-import {
-    ActivityIndicator, Image, RefreshControl, ScrollView, StyleSheet,
-    Text, TextInput, TouchableOpacity, View,
-} from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { RefreshControl, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { getErrorMessage, isForbidden, logError } from "@/src/api/errors";
+import { describeError, logError } from "@/src/api/errors";
+import AdminHeader from "@/src/components/admin/AdminHeader";
+import { EventRow, InquiryRow, UserRow } from "@/src/components/admin/Rows";
 import ErrorState from "@/src/components/ui/ErrorState";
+import { Skeleton } from "@/src/components/ui/Skeleton";
+import { INQUIRY_STATUS_COLORS, PROVIDER_COLORS } from "@/src/constants/statusColors";
+import { useLanguage } from "@/src/context/LangaugeContext";
+import { useForbiddenRecovery } from "@/src/hooks/useForbiddenRecovery";
 import * as adminService from "@/src/services/adminService";
-import { BrandColors, Colors } from "@/src/theme/colors";
+import { Colors } from "@/src/theme/colors";
 import { Radius } from "@/src/theme/radius";
 import { Shadow } from "@/src/theme/shadow";
 import { Spacing } from "@/src/theme/spacing";
-import { AdminDashboard, AdminUser, PageResponse, Provider, ProviderFilter } from "@/src/types/admin";
+import { AdminDashboard } from "@/src/types/admin";
+import { AdminTabNavigation } from "@/src/types/navigation";
+import { useDataChanged } from "@/src/utils/dataEvents";
 
-const PAGE_SIZE = 10;
-
-const PROVIDER_COLORS: Record<Provider, { bg: string; fg: string }> = {
-    LOCAL: { bg: Colors.light.primary, fg: Colors.light.white },
-    GOOGLE: { bg: BrandColors.google, fg: Colors.light.white },
-    KAKAO: { bg: BrandColors.kakao, fg: BrandColors.kakaoText },
-};
-
-const FILTERS: { key: ProviderFilter; label: string }[] = [
-    { key: "ALL", label: "All" },
-    { key: "LOCAL", label: "Local" },
-    { key: "SOCIAL", label: "Social" },
-    { key: "GOOGLE", label: "Google" },
-    { key: "KAKAO", label: "Kakao" },
-];
-
-function filterCount(d: AdminDashboard | null, f: ProviderFilter): number | null {
-    if (!d) return null;
-    switch (f) {
-        case "ALL": return d.totalUsers;
-        case "LOCAL": return d.localUsers;
-        case "SOCIAL": return d.socialUsers;
-        case "GOOGLE": return d.googleUsers;
-        case "KAKAO": return d.kakaoUsers;
-    }
-}
+type IconName = keyof typeof Ionicons.glyphMap;
 
 function percent(part: number, total: number) {
     return total === 0 ? 0 : Math.round((part / total) * 100);
 }
 
-//현재 페이지 주변 페이지 번호 (최대 5개) + 처음/끝 생략 표시
-function pageWindow(current: number, totalPages: number): (number | "...")[] {
-    if (totalPages <= 7) return Array.from({ length: totalPages }, (_, i) => i);
-    const start = Math.max(1, Math.min(current - 2, totalPages - 6));
-    const end = Math.min(totalPages - 2, start + 4);
-    const pages: (number | "...")[] = [0];
-    if (start > 1) pages.push("...");
-    for (let i = start; i <= end; i++) pages.push(i);
-    if (end < totalPages - 2) pages.push("...");
-    pages.push(totalPages - 1);
-    return pages;
-}
-
 export default function AdminDashboardScreen() {
-    const navigation = useNavigation();
+    const navigation = useNavigation<AdminTabNavigation>();
+    const { t } = useLanguage();
+    const recoverForbidden = useForbiddenRecovery();
 
-    const [dashboard, setDashboard] = useState<AdminDashboard | null>(null);
-    const [users, setUsers] = useState<PageResponse<AdminUser> | null>(null);
-
-    const [filter, setFilter] = useState<ProviderFilter>("ALL");
-    const [page, setPage] = useState(0);
-    const [search, setSearch] = useState("");
-    const [keyword, setKeyword] = useState("");   //debounce 된 검색어
-
-    const [loadingUsers, setLoadingUsers] = useState(false);
+    const [data, setData] = useState<AdminDashboard | null>(null);
     const [refreshing, setRefreshing] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    //403: signed-in user is not an admin (role changed, or stale client state)
-    const [forbidden, setForbidden] = useState(false);
+    //raw error; translated at render time so it follows the language
+    const [error, setError] = useState<unknown>(null);
 
-    //늦게 도착한 이전 요청 응답 무시용
-    const requestId = useRef(0);
-
-    const handleError = useCallback((e: unknown) => {
-        logError("admin", e);
-        if (isForbidden(e)) {
-            setForbidden(true);
-        } else {
-            setError(getErrorMessage(e, "Failed to load admin data. Pull down to retry."));
-        }
-    }, []);
-
-    const loadDashboard = useCallback(async () => {
+    const load = useCallback(async () => {
         try {
-            setDashboard(await adminService.getDashboard());
-        } catch (e) {
-            handleError(e);
-        }
-    }, [handleError]);
-
-    const loadUsers = useCallback(async () => {
-        const id = ++requestId.current;
-        setLoadingUsers(true);
-        try {
-            const res = await adminService.getUsers(page, filter, keyword, PAGE_SIZE);
-            if (id !== requestId.current) return;
-            //데이터가 줄어서 현재 페이지가 범위를 벗어나면 마지막 페이지로 이동
-            if (res.totalPages > 0 && page >= res.totalPages) {
-                setPage(res.totalPages - 1);
-                return;
-            }
-            setUsers(res);
+            setData(await adminService.getDashboard());
             setError(null);
         } catch (e) {
-            if (id === requestId.current) handleError(e);
-        } finally {
-            if (id === requestId.current) setLoadingUsers(false);
+            logError("adminDashboard", e);
+            recoverForbidden(e);
+            setError(e);
         }
-    }, [page, filter, keyword, handleError]);
+    }, [recoverForbidden]);
 
-    useEffect(() => { loadDashboard(); }, [loadDashboard]);
-    useEffect(() => { loadUsers(); }, [loadUsers]);
-
-    //검색어 입력 400ms 후 검색
-    useEffect(() => {
-        const t = setTimeout(() => {
-            setKeyword(search.trim());
-            setPage(0);
-        }, 400);
-        return () => clearTimeout(t);
-    }, [search]);
+    useEffect(() => { load(); }, [load]);
+    //any edit or delete elsewhere in the admin area refreshes the numbers
+    useDataChanged(["users", "events", "inquiries"], load);
 
     const onRefresh = async () => {
         setRefreshing(true);
-        await Promise.all([loadDashboard(), loadUsers()]);
+        await load();
         setRefreshing(false);
     };
 
-    const changeFilter = (f: ProviderFilter) => {
-        if (f === filter) return;
-        setFilter(f);
-        setPage(0);
-    };
+    const header = (
+        <AdminHeader
+            title={t.admin.title}
+            subtitle={t.admin.subtitle}
+            right={(
+                <TouchableOpacity onPress={onRefresh} style={styles.iconBtn} accessibilityRole="button"
+                    accessibilityLabel={t.common.tryAgain}>
+                    <Ionicons name="refresh" size={20} color={Colors.light.text} />
+                </TouchableOpacity>
+            )}
+        />
+    );
 
-    const d = dashboard;
-    const total = d?.totalUsers ?? 0;
-
-    if (forbidden) {
+    if (!data) {
         return (
             <SafeAreaView style={styles.container} edges={["top"]}>
-                <ErrorState
-                    message="You don't have permission to view this page."
-                    onBack={() => navigation.goBack()}
-                />
+                {header}
+                {error ? (
+                    <ErrorState message={describeError(error, t, t.admin.loadFailed)} onRetry={load} />
+                ) : (
+                    <View style={styles.scroll}>
+                        <View style={styles.grid}>
+                            {[0, 1, 2, 3].map((i) => <Skeleton key={i} height={104} radius={Radius.lg} style={styles.tileSkeleton} />)}
+                        </View>
+                        <Skeleton height={140} radius={Radius.lg} style={{ marginBottom: Spacing.md }} />
+                        <Skeleton height={220} radius={Radius.lg} />
+                    </View>
+                )}
             </SafeAreaView>
         );
     }
 
+    const d = data;
+    //the service already normalizes these; "?? []" keeps the screen safe even if that ever changes
+    const latestUsers = d.latestUsers ?? [];
+    const latestEvents = d.latestEvents ?? [];
+    const latestInquiries = d.latestInquiries ?? [];
+    const categories = [...(d.eventsPerCategory ?? [])].sort((a, b) => b.count - a.count);
+    const maxCategory = Math.max(1, ...categories.map((c) => c.count));
+
     return (
         <SafeAreaView style={styles.container} edges={["top"]}>
-            {/* Header */}
-            <View style={styles.headerRow}>
-                <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={10}>
-                    <Ionicons name="chevron-back" size={24} color={Colors.light.text} />
-                </TouchableOpacity>
-                <Text style={styles.header}>Admin Dashboard</Text>
-                <TouchableOpacity onPress={onRefresh} hitSlop={10}>
-                    <Ionicons name="refresh" size={22} color={Colors.light.text} />
-                </TouchableOpacity>
-            </View>
-
+            {header}
             <ScrollView
                 contentContainerStyle={styles.scroll}
                 refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-                keyboardShouldPersistTaps="handled"
             >
-                {error && (
+                {error ? (
                     <View style={styles.errorBox}>
                         <Ionicons name="alert-circle-outline" size={18} color={Colors.light.danger} />
-                        <Text style={styles.errorText}>{error}</Text>
+                        <Text style={styles.errorText}>{describeError(error, t, t.admin.loadFailed)}</Text>
                     </View>
-                )}
+                ) : null}
 
-                {/* Users overview */}
-                <View style={styles.card}>
-                    <Text style={styles.cardLabel}>Total users</Text>
-                    <Text style={styles.bigNum}>{d ? total : "—"}</Text>
-
-                    {/* LOCAL / GOOGLE / KAKAO 비율 막대 */}
-                    <View style={styles.bar}>
-                        {d && total > 0 ? (
-                            (["LOCAL", "GOOGLE", "KAKAO"] as Provider[]).map((p) => {
-                                const n = p === "LOCAL" ? d.localUsers : p === "GOOGLE" ? d.googleUsers : d.kakaoUsers;
-                                return n > 0 ? (
-                                    <View key={p} style={{ flex: n, backgroundColor: PROVIDER_COLORS[p].bg }} />
-                                ) : null;
-                            })
-                        ) : (
-                            <View style={{ flex: 1, backgroundColor: Colors.light.border }} />
-                        )}
-                    </View>
-
-                    <BreakdownRow color={PROVIDER_COLORS.LOCAL.bg} label="Local (email)"
-                        value={d?.localUsers} pct={percent(d?.localUsers ?? 0, total)} />
-                    <BreakdownRow color={Colors.light.secondary} label="Social" bold
-                        value={d?.socialUsers} pct={percent(d?.socialUsers ?? 0, total)} />
-                    <BreakdownRow color={PROVIDER_COLORS.GOOGLE.bg} label="Google" indent
-                        value={d?.googleUsers} pct={percent(d?.googleUsers ?? 0, total)} />
-                    <BreakdownRow color={PROVIDER_COLORS.KAKAO.bg} label="Kakao" indent
-                        value={d?.kakaoUsers} pct={percent(d?.kakaoUsers ?? 0, total)} />
-                </View>
-
-                {/* Stat tiles */}
+                {/* KPI cards */}
                 <View style={styles.grid}>
-                    <StatTile icon="person-add-outline" label="New today" value={d?.newUsersToday} />
-                    <StatTile icon="trending-up-outline" label="New (7 days)" value={d?.newUsersThisWeek} />
-                    <StatTile icon="calendar-outline" label="Total events" value={d?.totalEvents} />
-                    <StatTile icon="time-outline" label="Upcoming events" value={d?.upcomingEvents} />
+                    <StatCard icon="people" color={Colors.light.primary} label={t.admin.totalUsers}
+                        value={d.totalUsers} delta={d.newUsersThisWeek}
+                        onPress={() => navigation.navigate("AdminUsers")} />
+                    <StatCard icon="calendar" color={Colors.light.secondary} label={t.admin.totalEvents}
+                        value={d.totalEvents} delta={d.newEvents7Days}
+                        onPress={() => navigation.navigate("AdminEvents")} />
+                    <StatCard icon="person-add" color={Colors.light.success} label={t.admin.participants}
+                        value={d.approvedRequests} />
+                    <StatCard icon="chatbubbles" color={Colors.light.warning} label={t.admin.openInquiries}
+                        value={d.openInquiries} onPress={() => navigation.navigate("AdminInquiries")} />
                 </View>
 
+                {/* Growth */}
                 <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Join requests</Text>
-                    <View style={styles.requestRow}>
-                        <RequestStat label="Pending" value={d?.pendingRequests} color={Colors.light.warning} />
-                        <RequestStat label="Approved" value={d?.approvedRequests} color={Colors.light.success} />
-                        <RequestStat label="Rejected" value={d?.rejectedRequests} color={Colors.light.danger} />
+                    <Text style={styles.cardTitle}>{t.admin.growth}</Text>
+                    <View style={styles.growthHead}>
+                        <Text style={[styles.growthLabel, { flex: 1 }]} />
+                        <Text style={styles.growthCol}>{t.admin.last7Days}</Text>
+                        <Text style={styles.growthCol}>{t.admin.last30Days}</Text>
+                    </View>
+                    <GrowthRow icon="person-add-outline" label={t.admin.newUsers} a={d.newUsersThisWeek} b={d.newUsers30Days} />
+                    <GrowthRow icon="calendar-outline" label={t.admin.newEvents} a={d.newEvents7Days} b={d.newEvents30Days} />
+                </View>
+
+                {/* Events per category */}
+                <View style={styles.card}>
+                    <Text style={styles.cardTitle}>{t.admin.eventsPerCategory}</Text>
+                    {categories.map((c) => (
+                        <View key={c.category} style={styles.barRow}
+                            accessible accessibilityLabel={`${t.categories[c.category]} ${c.count}`}>
+                            <Text style={styles.barLabel} numberOfLines={1}>{t.categories[c.category]}</Text>
+                            <View style={styles.barTrack}>
+                                <View style={[styles.barFill, { width: `${(c.count / maxCategory) * 100}%` }]} />
+                            </View>
+                            <Text style={styles.barValue}>{c.count}</Text>
+                        </View>
+                    ))}
+                </View>
+
+                {/* Sign-in methods + inquiries */}
+                <View style={styles.card}>
+                    <Text style={styles.cardTitle}>{t.admin.signInMethods}</Text>
+                    <View style={styles.stack}>
+                        {d.totalUsers > 0 ? (
+                            ([
+                                ["LOCAL", d.localUsers],
+                                ["GOOGLE", d.googleUsers],
+                                ["KAKAO", d.kakaoUsers],
+                            ] as const).map(([p, n]) => n > 0 ? (
+                                <View key={p} style={{ flex: n, backgroundColor: PROVIDER_COLORS[p].background }} />
+                            ) : null)
+                        ) : <View style={{ flex: 1, backgroundColor: Colors.light.border }} />}
+                    </View>
+                    <Legend color={PROVIDER_COLORS.LOCAL.background} label={t.admin.localEmail}
+                        value={d.localUsers} pct={percent(d.localUsers, d.totalUsers)} />
+                    <Legend color={PROVIDER_COLORS.GOOGLE.background} label="Google"
+                        value={d.googleUsers} pct={percent(d.googleUsers, d.totalUsers)} />
+                    <Legend color={PROVIDER_COLORS.KAKAO.background} label="Kakao"
+                        value={d.kakaoUsers} pct={percent(d.kakaoUsers, d.totalUsers)} />
+                </View>
+
+                <View style={styles.twoCol}>
+                    <View style={[styles.card, styles.halfCard]}>
+                        <Text style={styles.cardTitle}>{t.admin.inquiryOverview}</Text>
+                        <MiniStat label={t.inquiry.status.OPEN} value={d.openInquiries} color={INQUIRY_STATUS_COLORS.OPEN.color} />
+                        <MiniStat label={t.inquiry.status.IN_PROGRESS} value={d.inProgressInquiries}
+                            color={INQUIRY_STATUS_COLORS.IN_PROGRESS.color} />
+                        <MiniStat label={t.inquiry.status.RESOLVED} value={d.resolvedInquiries}
+                            color={INQUIRY_STATUS_COLORS.RESOLVED.color} />
+                    </View>
+                    <View style={[styles.card, styles.halfCard]}>
+                        <Text style={styles.cardTitle}>{t.admin.joinRequests}</Text>
+                        <MiniStat label={t.admin.pending} value={d.pendingRequests} color={Colors.light.warning} />
+                        <MiniStat label={t.admin.approved} value={d.approvedRequests} color={Colors.light.success} />
+                        <MiniStat label={t.admin.rejected} value={d.rejectedRequests} color={Colors.light.danger} />
                     </View>
                 </View>
 
-                {/* Users list */}
-                <Text style={styles.section}>Users</Text>
-
-                <View style={styles.searchBox}>
-                    <Ionicons name="search" size={18} color={Colors.light.textSecondary} />
-                    <TextInput
-                        style={styles.searchInput}
-                        placeholder="Search by name or email"
-                        placeholderTextColor={Colors.light.textSecondary}
-                        value={search}
-                        onChangeText={setSearch}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                    />
-                    {search.length > 0 && (
-                        <TouchableOpacity onPress={() => setSearch("")} hitSlop={8}>
-                            <Ionicons name="close-circle" size={18} color={Colors.light.textSecondary} />
-                        </TouchableOpacity>
-                    )}
+                {/* Recent activity */}
+                <SectionHeader title={t.admin.recentUsers} onSeeAll={() => navigation.navigate("AdminUsers")} />
+                <View style={styles.listCard}>
+                    {latestUsers.length === 0 ? <Text style={styles.empty}>{t.admin.nothingYet}</Text> : null}
+                    {latestUsers.map((u) => (
+                        <UserRow key={u.userId} user={u} flat
+                            onPress={() => navigation.navigate("AdminUserDetail", { userId: u.userId })} />
+                    ))}
                 </View>
 
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
-                    {FILTERS.map((f) => {
-                        const active = f.key === filter;
-                        const count = filterCount(d, f.key);
-                        return (
-                            <TouchableOpacity key={f.key} onPress={() => changeFilter(f.key)}
-                                style={[styles.chip, active && styles.chipActive]}>
-                                <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                                    {f.label}{count !== null ? ` · ${count}` : ""}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </ScrollView>
-
-                <View style={[styles.card, { paddingVertical: 4 }]}>
-                    {loadingUsers && !users ? (
-                        <ActivityIndicator style={{ marginVertical: 24 }} color={Colors.light.primary} />
-                    ) : users && users.content.length > 0 ? (
-                        users.content.map((u, i) => (
-                            <UserRow key={u.userId} user={u} last={i === users.content.length - 1} />
-                        ))
-                    ) : (
-                        <Text style={styles.empty}>No users found</Text>
-                    )}
-                    {loadingUsers && users && (
-                        <View style={styles.listOverlay}>
-                            <ActivityIndicator color={Colors.light.primary} />
-                        </View>
-                    )}
+                <SectionHeader title={t.admin.recentEvents} onSeeAll={() => navigation.navigate("AdminEvents")} />
+                <View style={styles.listCard}>
+                    {latestEvents.length === 0 ? <Text style={styles.empty}>{t.admin.nothingYet}</Text> : null}
+                    {latestEvents.map((e) => (
+                        <EventRow key={e.eventId} event={e} flat
+                            onPress={() => navigation.navigate("AdminEventDetail", { eventId: e.eventId })} />
+                    ))}
                 </View>
 
-                {users && users.totalPages > 0 && (
-                    <Pagination
-                        page={users.page}
-                        totalPages={users.totalPages}
-                        total={users.total}
-                        size={users.size}
-                        count={users.content.length}
-                        disabled={loadingUsers}
-                        onChange={setPage}
-                    />
-                )}
+                <SectionHeader title={t.admin.recentInquiries} onSeeAll={() => navigation.navigate("AdminInquiries")} />
+                <View style={styles.listCard}>
+                    {latestInquiries.length === 0 ? <Text style={styles.empty}>{t.admin.nothingYet}</Text> : null}
+                    {latestInquiries.map((i) => (
+                        <InquiryRow key={i.inquiryId} inquiry={i} flat
+                            onPress={() => navigation.navigate("AdminInquiryDetail", { inquiryId: i.inquiryId })} />
+                    ))}
+                </View>
             </ScrollView>
         </SafeAreaView>
     );
 }
 
-function BreakdownRow({ color, label, value, pct, indent, bold }: {
-    color: string; label: string; value?: number; pct: number; indent?: boolean; bold?: boolean;
+function StatCard({ icon, color, label, value, delta, onPress }: {
+    icon: IconName; color: string; label: string; value: number; delta?: number; onPress?: () => void;
 }) {
     return (
-        <View style={[styles.breakRow, indent && { paddingLeft: 20 }]}>
+        <TouchableOpacity style={styles.tile} onPress={onPress} disabled={!onPress} activeOpacity={0.85}
+            accessibilityRole={onPress ? "button" : undefined} accessibilityLabel={`${label} ${value}`}>
+            <View style={[styles.tileIcon, { backgroundColor: `${color}1A` }]}>
+                <Ionicons name={icon} size={20} color={color} />
+            </View>
+            <Text style={styles.tileNum}>{value}</Text>
+            <View style={styles.tileFoot}>
+                <Text style={styles.tileLabel} numberOfLines={1}>{label}</Text>
+                {delta ? <Text style={styles.delta}>+{delta}</Text> : null}
+            </View>
+        </TouchableOpacity>
+    );
+}
+
+function GrowthRow({ icon, label, a, b }: { icon: IconName; label: string; a: number; b: number }) {
+    return (
+        <View style={styles.growthRow}>
+            <Ionicons name={icon} size={18} color={Colors.light.primary} />
+            <Text style={styles.growthLabel}>{label}</Text>
+            <Text style={styles.growthValue}>{a}</Text>
+            <Text style={styles.growthValue}>{b}</Text>
+        </View>
+    );
+}
+
+function Legend({ color, label, value, pct }: { color: string; label: string; value: number; pct: number }) {
+    return (
+        <View style={styles.legendRow}>
             <View style={[styles.dot, { backgroundColor: color }]} />
-            <Text style={[styles.breakLabel, bold && { fontWeight: "700" }, indent && { color: Colors.light.textSecondary }]}>
-                {label}
-            </Text>
-            <Text style={[styles.breakValue, bold && { fontWeight: "800" }]}>{value ?? "—"}</Text>
-            <Text style={styles.breakPct}>{value !== undefined ? `${pct}%` : ""}</Text>
+            <Text style={styles.legendLabel}>{label}</Text>
+            <Text style={styles.legendValue}>{value}</Text>
+            <Text style={styles.legendPct}>{pct}%</Text>
         </View>
     );
 }
 
-function StatTile({ icon, label, value }: { icon: keyof typeof Ionicons.glyphMap; label: string; value?: number }) {
+function MiniStat({ label, value, color }: { label: string; value: number; color: string }) {
     return (
-        <View style={styles.tile}>
-            <Ionicons name={icon} size={20} color={Colors.light.primary} />
-            <Text style={styles.tileNum}>{value ?? "—"}</Text>
-            <Text style={styles.tileLabel}>{label}</Text>
+        <View style={styles.miniRow}>
+            <View style={[styles.dot, { backgroundColor: color }]} />
+            <Text style={styles.miniLabel} numberOfLines={1}>{label}</Text>
+            <Text style={[styles.miniValue, { color }]}>{value}</Text>
         </View>
     );
 }
 
-function RequestStat({ label, value, color }: { label: string; value?: number; color: string }) {
+function SectionHeader({ title, onSeeAll }: { title: string; onSeeAll: () => void }) {
+    const { t } = useLanguage();
     return (
-        <View style={styles.requestStat}>
-            <Text style={[styles.requestNum, { color }]}>{value ?? "—"}</Text>
-            <Text style={styles.tileLabel}>{label}</Text>
-        </View>
-    );
-}
-
-function UserRow({ user, last }: { user: AdminUser; last: boolean }) {
-    const pc = PROVIDER_COLORS[user.provider];
-    return (
-        <View style={[styles.userRow, !last && styles.userRowBorder]}>
-            <View style={styles.avatar}>
-                {user.profileImageUrl
-                    ? <Image source={{ uri: user.profileImageUrl }} style={styles.avatarImg} />
-                    : <Ionicons name="person" size={18} color={Colors.light.muted} />}
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Text style={styles.userName} numberOfLines={1}>{user.userName}</Text>
-                    {user.role === "ADMIN" && (
-                        <View style={styles.adminBadge}><Text style={styles.adminBadgeText}>ADMIN</Text></View>
-                    )}
-                </View>
-                <Text style={styles.userEmail} numberOfLines={1}>{user.email}</Text>
-                <Text style={styles.userDate}>Joined {user.createdAt ? user.createdAt.slice(0, 10) : "—"}</Text>
-            </View>
-            <View style={[styles.providerBadge, { backgroundColor: pc.bg }]}>
-                <Text style={[styles.providerText, { color: pc.fg }]}>{user.provider}</Text>
-            </View>
-        </View>
-    );
-}
-
-function Pagination({ page, totalPages, total, size, count, disabled, onChange }: {
-    page: number; totalPages: number; total: number; size: number; count: number;
-    disabled: boolean; onChange: (p: number) => void;
-}) {
-    const from = page * size + 1;
-    const to = page * size + count;
-    const go = (p: number) => { if (!disabled && p >= 0 && p < totalPages && p !== page) onChange(p); };
-
-    return (
-        <View style={{ alignItems: "center", marginTop: Spacing.md }}>
-            <View style={styles.pager}>
-                <TouchableOpacity onPress={() => go(page - 1)} disabled={page === 0}
-                    style={[styles.pageBtn, page === 0 && styles.pageBtnDisabled]}>
-                    <Ionicons name="chevron-back" size={16} color={Colors.light.text} />
-                </TouchableOpacity>
-
-                {pageWindow(page, totalPages).map((p, i) =>
-                    p === "..." ? (
-                        <Text key={`e${i}`} style={styles.ellipsis}>…</Text>
-                    ) : (
-                        <TouchableOpacity key={p} onPress={() => go(p)}
-                            style={[styles.pageBtn, p === page && styles.pageBtnActive]}>
-                            <Text style={[styles.pageText, p === page && styles.pageTextActive]}>{p + 1}</Text>
-                        </TouchableOpacity>
-                    )
-                )}
-
-                <TouchableOpacity onPress={() => go(page + 1)} disabled={page >= totalPages - 1}
-                    style={[styles.pageBtn, page >= totalPages - 1 && styles.pageBtnDisabled]}>
-                    <Ionicons name="chevron-forward" size={16} color={Colors.light.text} />
-                </TouchableOpacity>
-            </View>
-            <Text style={styles.pageInfo}>Showing {from}–{to} of {total}</Text>
+        <View style={styles.sectionRow}>
+            <Text style={styles.section}>{title}</Text>
+            <TouchableOpacity onPress={onSeeAll} hitSlop={10} accessibilityRole="button">
+                <Text style={styles.seeAll}>{t.admin.seeAll}</Text>
+            </TouchableOpacity>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.light.background },
-    headerRow: {
-        flexDirection: "row", justifyContent: "space-between", alignItems: "center",
-        paddingHorizontal: Spacing.lg, paddingVertical: Spacing.sm,
-    },
-    header: { fontSize: 20, fontWeight: "800", color: Colors.light.text },
     scroll: { padding: Spacing.lg, paddingTop: Spacing.sm, paddingBottom: Spacing.xxl },
+    iconBtn: {
+        width: 44, height: 44, borderRadius: 22, backgroundColor: Colors.light.surface,
+        justifyContent: "center", alignItems: "center", borderWidth: 1, borderColor: Colors.light.border,
+    },
 
     errorBox: {
         flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.light.dangerSoft,
@@ -407,84 +300,67 @@ const styles = StyleSheet.create({
     },
     errorText: { color: Colors.light.danger, flex: 1 },
 
-    card: {
-        backgroundColor: Colors.light.surface, borderRadius: Radius.lg, padding: Spacing.md,
-        marginBottom: Spacing.md, ...Shadow.card,
-    },
-    cardLabel: { color: Colors.light.textSecondary, fontSize: 13 },
-    cardTitle: { fontSize: 16, fontWeight: "700", color: Colors.light.text },
-    bigNum: { fontSize: 34, fontWeight: "800", color: Colors.light.text, marginTop: 2 },
-
-    bar: {
-        flexDirection: "row", height: 10, borderRadius: Radius.full, overflow: "hidden",
-        marginTop: Spacing.sm, marginBottom: Spacing.sm, gap: 2,
-    },
-    breakRow: { flexDirection: "row", alignItems: "center", paddingVertical: 6 },
-    dot: { width: 10, height: 10, borderRadius: 5, marginRight: 10 },
-    breakLabel: { flex: 1, color: Colors.light.text },
-    breakValue: { fontWeight: "700", color: Colors.light.text, minWidth: 40, textAlign: "right" },
-    breakPct: { color: Colors.light.textSecondary, width: 48, textAlign: "right", fontSize: 13 },
-
     grid: { flexDirection: "row", flexWrap: "wrap", gap: 12, marginBottom: Spacing.md },
+    tileSkeleton: { flexBasis: "47%", flexGrow: 1 },
     tile: {
         flexBasis: "47%", flexGrow: 1, backgroundColor: Colors.light.surface, borderRadius: Radius.lg,
-        padding: Spacing.md, ...Shadow.card,
+        padding: Spacing.md, ...Shadow.card, shadowOpacity: 0.05, elevation: 2,
     },
-    tileNum: { fontSize: 22, fontWeight: "800", color: Colors.light.text, marginTop: 6 },
-    tileLabel: { color: Colors.light.textSecondary, fontSize: 13, marginTop: 2 },
-
-    requestRow: { flexDirection: "row", marginTop: Spacing.sm },
-    requestStat: { flex: 1, alignItems: "center" },
-    requestNum: { fontSize: 22, fontWeight: "800" },
-
-    section: { fontSize: 18, fontWeight: "700", color: Colors.light.text, marginTop: Spacing.sm, marginBottom: 10 },
-
-    searchBox: {
-        flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: Colors.light.surface,
-        borderRadius: Radius.md, borderWidth: 1, borderColor: Colors.light.border,
-        paddingHorizontal: 12, height: 44,
+    tileIcon: { width: 36, height: 36, borderRadius: 18, justifyContent: "center", alignItems: "center" },
+    tileNum: { fontSize: 26, fontWeight: "800", color: Colors.light.text, marginTop: Spacing.sm },
+    tileFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 4 },
+    tileLabel: { color: Colors.light.textSecondary, fontSize: 13, flexShrink: 1 },
+    delta: {
+        color: Colors.light.success, fontSize: 12, fontWeight: "800",
+        backgroundColor: "#DCFCE7", borderRadius: Radius.full, paddingHorizontal: 6, paddingVertical: 1,
     },
-    searchInput: { flex: 1, color: Colors.light.text, fontSize: 15 },
 
-    chips: { gap: 8, paddingVertical: Spacing.md },
-    chip: {
-        paddingHorizontal: 14, paddingVertical: 8, borderRadius: Radius.full,
-        backgroundColor: Colors.light.surface, borderWidth: 1, borderColor: Colors.light.border,
+    card: {
+        backgroundColor: Colors.light.surface, borderRadius: Radius.lg, padding: Spacing.md,
+        marginBottom: Spacing.md, ...Shadow.card, shadowOpacity: 0.05, elevation: 2,
     },
-    chipActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-    chipText: { color: Colors.light.text, fontWeight: "600", fontSize: 13 },
-    chipTextActive: { color: Colors.light.white },
+    cardTitle: { fontSize: 16, fontWeight: "700", color: Colors.light.text, marginBottom: Spacing.sm },
 
-    userRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },
-    userRowBorder: { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: Colors.light.border },
-    avatar: {
-        width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.light.border,
-        justifyContent: "center", alignItems: "center", overflow: "hidden",
+    growthHead: { flexDirection: "row", alignItems: "center" },
+    growthRow: {
+        flexDirection: "row", alignItems: "center", gap: Spacing.sm, paddingVertical: 10,
+        borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Colors.light.border,
     },
-    avatarImg: { width: 40, height: 40 },
-    userName: { fontWeight: "700", color: Colors.light.text, flexShrink: 1 },
-    userEmail: { color: Colors.light.textSecondary, fontSize: 13 },
-    userDate: { color: Colors.light.muted, fontSize: 12, marginTop: 2 },
-    adminBadge: { backgroundColor: Colors.light.primarySoft, borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 },
-    adminBadgeText: { color: Colors.light.primary, fontSize: 10, fontWeight: "800" },
-    providerBadge: { borderRadius: Radius.full, paddingHorizontal: 10, paddingVertical: 4 },
-    providerText: { fontSize: 11, fontWeight: "800" },
+    growthLabel: { flex: 1, color: Colors.light.text },
+    growthCol: { width: 64, textAlign: "right", color: Colors.light.textSecondary, fontSize: 12, fontWeight: "600" },
+    growthValue: { width: 64, textAlign: "right", fontWeight: "800", color: Colors.light.text, fontSize: 16 },
 
-    listOverlay: {
-        ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(255,255,255,0.6)",
-        justifyContent: "center", alignItems: "center", borderRadius: Radius.lg,
-    },
-    empty: { color: Colors.light.muted, textAlign: "center", marginVertical: 24 },
+    barRow: { flexDirection: "row", alignItems: "center", gap: Spacing.sm, paddingVertical: 5 },
+    barLabel: { width: 92, color: Colors.light.textBody, fontSize: 13 },
+    barTrack: { flex: 1, height: 10, borderRadius: Radius.full, backgroundColor: Colors.light.surfaceMuted, overflow: "hidden" },
+    barFill: { height: "100%", borderRadius: Radius.full, backgroundColor: Colors.light.primary },
+    barValue: { width: 32, textAlign: "right", fontWeight: "700", color: Colors.light.text },
 
-    pager: { flexDirection: "row", alignItems: "center", gap: 6, flexWrap: "wrap", justifyContent: "center" },
-    pageBtn: {
-        minWidth: 36, height: 36, borderRadius: Radius.sm, justifyContent: "center", alignItems: "center",
-        backgroundColor: Colors.light.surface, borderWidth: 1, borderColor: Colors.light.border, paddingHorizontal: 6,
+    stack: {
+        flexDirection: "row", height: 10, borderRadius: Radius.full, overflow: "hidden",
+        marginBottom: Spacing.sm, gap: 2,
     },
-    pageBtnActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-    pageBtnDisabled: { opacity: 0.4 },
-    pageText: { color: Colors.light.text, fontWeight: "600" },
-    pageTextActive: { color: Colors.light.white },
-    ellipsis: { color: Colors.light.textSecondary, paddingHorizontal: 2 },
-    pageInfo: { color: Colors.light.textSecondary, fontSize: 12, marginTop: 8 },
+    legendRow: { flexDirection: "row", alignItems: "center", paddingVertical: 5 },
+    dot: { width: 10, height: 10, borderRadius: 5, marginRight: 10 },
+    legendLabel: { flex: 1, color: Colors.light.text },
+    legendValue: { fontWeight: "700", color: Colors.light.text, minWidth: 40, textAlign: "right" },
+    legendPct: { color: Colors.light.textSecondary, width: 48, textAlign: "right", fontSize: 13 },
+
+    twoCol: { flexDirection: "row", gap: 12 },
+    halfCard: { flex: 1 },
+    miniRow: { flexDirection: "row", alignItems: "center", paddingVertical: 5 },
+    miniLabel: { flex: 1, color: Colors.light.textBody, fontSize: 13 },
+    miniValue: { fontWeight: "800", fontSize: 16 },
+
+    sectionRow: {
+        flexDirection: "row", justifyContent: "space-between", alignItems: "center",
+        marginTop: Spacing.sm, marginBottom: Spacing.sm,
+    },
+    section: { fontSize: 18, fontWeight: "700", color: Colors.light.text },
+    seeAll: { color: Colors.light.primary, fontWeight: "700", paddingVertical: 6 },
+    listCard: {
+        backgroundColor: Colors.light.surface, borderRadius: Radius.lg, paddingHorizontal: Spacing.md,
+        marginBottom: Spacing.md, ...Shadow.card, shadowOpacity: 0.05, elevation: 2,
+    },
+    empty: { color: Colors.light.muted, textAlign: "center", paddingVertical: Spacing.lg },
 });
