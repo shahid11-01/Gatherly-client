@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AdminHeader from "@/src/components/admin/AdminHeader";
 import PagedList from "@/src/components/admin/PagedList";
 import { InquiryRow } from "@/src/components/admin/Rows";
-import { ChipOption, FilterChips } from "@/src/components/ui/Chip";
+import { ChipOption, FilterChipRow } from "@/src/components/ui/FilterChip";
 import SearchBar from "@/src/components/ui/SearchBar";
 import { useLanguage } from "@/src/context/LangaugeContext";
 import { useForbiddenRecovery } from "@/src/hooks/useForbiddenRecovery";
@@ -50,11 +50,11 @@ export default function AdminInquiriesScreen() {
         <SafeAreaView style={styles.container} edges={["top"]}>
             <AdminHeader title={t.adminInquiries.title} />
             <SearchBar placeholder={t.adminInquiries.searchPlaceholder} onSearch={setKeyword} />
-            <FilterChips options={statusOptions} value={status} onChange={setStatus} />
+            <FilterChipRow options={statusOptions} value={status} onChange={setStatus} />
             <PagedList
                 list={list}
                 keyOf={keyOf}
-                header={<FilterChips options={categoryOptions} value={category} onChange={setCategory} />}
+                header={<FilterChipRow options={categoryOptions} value={category} onChange={setCategory} />}
                 renderItem={(i) => (
                     <InquiryRow inquiry={i}
                         onPress={() => navigation.navigate("AdminInquiryDetail", { inquiryId: i.inquiryId })} />

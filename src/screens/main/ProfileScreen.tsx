@@ -8,6 +8,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { getErrorMessage, logError } from "@/src/api/errors";
 import EventCard from "@/src/components/common/EventCard";
 import ErrorState from "@/src/components/ui/ErrorState";
+import { FilterChipGroup } from "@/src/components/ui/FilterChip";
 import RemoteImage from "@/src/components/ui/RemoteImage";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLanguage } from "@/src/context/LangaugeContext";
@@ -118,21 +119,8 @@ export default function ProfileScreen() {
 
                 {/* Language */}
                 <Text style={styles.section}>{t.profile.language}</Text>
-                <View style={styles.langRow}>
-                    {LANGUAGE_OPTIONS.map((opt) => {
-                        const active = opt.code === currentLanguage;
-                        return (
-                            <TouchableOpacity
-                                key={opt.code}
-                                style={[styles.langChip, active && styles.langChipActive]}
-                                onPress={() => setLanguage(opt.code)}
-                                accessibilityState={{ selected: active }}
-                            >
-                                <Text style={[styles.langText, active && styles.langTextActive]}>{opt.label}</Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
+                <FilterChipGroup value={currentLanguage} onChange={setLanguage}
+                    options={LANGUAGE_OPTIONS.map((opt) => ({ value: opt.code, label: opt.label }))} />
 
                 {/* Hosted events */}
                 <Text style={styles.section}>{t.profile.hostedEvents}</Text>
@@ -167,14 +155,6 @@ const styles = StyleSheet.create({
     statLabel: { color: Colors.light.textSecondary, marginTop: 2 },
     section: { fontSize: 18, fontWeight: "700", marginTop: Spacing.xl, marginBottom: 10 },
     empty: { color: Colors.light.muted, textAlign: "center", marginTop: 20 },
-    langRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    langChip: {
-        paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
-        borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.white,
-    },
-    langChipActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-    langText: { color: Colors.light.textBody, fontWeight: "600" },
-    langTextActive: { color: Colors.light.white },
     supportRow: {
         flexDirection: "row", alignItems: "center", gap: 12, marginTop: Spacing.lg, minHeight: 64,
         padding: 14, borderRadius: 14, backgroundColor: Colors.light.white,

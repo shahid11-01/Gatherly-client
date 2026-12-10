@@ -1,4 +1,4 @@
-import api from "../api/axios";
+import api, { UPLOAD_TIMEOUT_MS } from "../api/axios";
 import { ChangePasswordRequest, UpdateUserRequest, UpdateUserResponse } from "../types/auth";
 import { toUploadFile, UploadSource } from "../utils/upload";
 
@@ -20,8 +20,9 @@ export async function verifyPassword(password: string): Promise<void> {
 export async function uploadProfileImage(image: UploadSource): Promise<string> {
     const formData = new FormData();
     formData.append("image", toUploadFile(image, "profile.jpg"));
+    //no Content-Type here: React Native adds "multipart/form-data; boundary=..." (see api/axios.ts)
     const response = await api.post<string>("/auth/user/me/image", formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        timeout: UPLOAD_TIMEOUT_MS,
     });
     return response.data;
 }

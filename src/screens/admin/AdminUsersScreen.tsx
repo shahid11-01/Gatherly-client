@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AdminHeader from "@/src/components/admin/AdminHeader";
 import PagedList from "@/src/components/admin/PagedList";
 import { UserRow } from "@/src/components/admin/Rows";
-import { ChipOption, FilterChips } from "@/src/components/ui/Chip";
+import { ChipOption, FilterChipRow } from "@/src/components/ui/FilterChip";
 import SearchBar from "@/src/components/ui/SearchBar";
 import { useLanguage } from "@/src/context/LangaugeContext";
 import { useForbiddenRecovery } from "@/src/hooks/useForbiddenRecovery";
@@ -48,7 +48,7 @@ export default function AdminUsersScreen() {
         <SafeAreaView style={styles.container} edges={["top"]}>
             <AdminHeader title={t.adminUsers.title} />
             <SearchBar placeholder={t.adminUsers.searchPlaceholder} onSearch={setKeyword} />
-            <FilterChips options={options} value={provider} onChange={setProvider} />
+            <FilterChipRow options={options} value={provider} onChange={setProvider} />
             <PagedList
                 list={list}
                 keyOf={keyOf}

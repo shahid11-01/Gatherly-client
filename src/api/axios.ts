@@ -4,6 +4,10 @@ import { API_URL } from "../constants/app";
 import { getAccessToken, getRefreshToken, removeTokens, saveAccessToken, saveTokens } from "../utils/tokenStorage";
 
 const TIMEOUT_MS = 10000;
+// Image uploads get much longer. On Android React Native turns the axios timeout into OkHttp's total
+// call timeout, so the 10 s default cut slow uploads off mid-body: the app saw ERR_NETWORK and the
+// server logged "Failed to parse multipart servlet request" (ClientAbortException / EOFException).
+export const UPLOAD_TIMEOUT_MS = 120000;
 
 // Endpoints the backend leaves open. They must never carry the access token
 // (and never trigger a token refresh). Social logins are open on the backend too.
@@ -141,6 +145,10 @@ function shouldRefresh(status: number | undefined, config: RetriableConfig): boo
 
 // ---- interceptors ----
 api.interceptors.request.use(async (config) => {
+    // FormData must go out without a Content-Type of ours: React Native writes
+    // "multipart/form-data; boundary=..." itself. Unsetting it (false) also matters because the
+    // instance default is application/json, which would make axios serialize the FormData to JSON.
+    if (config.data instanceof FormData) config.headers.setContentType(false);
     if (isPublicPath(config.url)) {
         config.headers.delete("Authorization");
         return config;

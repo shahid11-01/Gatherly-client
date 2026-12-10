@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AdminHeader from "@/src/components/admin/AdminHeader";
 import PagedList from "@/src/components/admin/PagedList";
 import { EventRow } from "@/src/components/admin/Rows";
-import { ChipOption, FilterChips } from "@/src/components/ui/Chip";
+import { ChipOption, FilterChipRow } from "@/src/components/ui/FilterChip";
 import SearchBar from "@/src/components/ui/SearchBar";
 import { EVENT_CATEGORIES } from "@/src/constants/categories";
 import { useLanguage } from "@/src/context/LangaugeContext";
@@ -54,11 +54,11 @@ export default function AdminEventsScreen() {
         <SafeAreaView style={styles.container} edges={["top"]}>
             <AdminHeader title={t.adminEvents.title} />
             <SearchBar placeholder={t.adminEvents.searchPlaceholder} onSearch={setKeyword} />
-            <FilterChips options={statusOptions} value={status} onChange={setStatus} />
+            <FilterChipRow options={statusOptions} value={status} onChange={setStatus} />
             <PagedList
                 list={list}
                 keyOf={keyOf}
-                header={<FilterChips options={categoryOptions} value={category} onChange={setCategory} />}
+                header={<FilterChipRow options={categoryOptions} value={category} onChange={setCategory} />}
                 renderItem={(e) => (
                     <EventRow event={e} onPress={() => navigation.navigate("AdminEventDetail", { eventId: e.eventId })} />
                 )}

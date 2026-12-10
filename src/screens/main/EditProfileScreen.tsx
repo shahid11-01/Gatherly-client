@@ -6,7 +6,7 @@ import { useState } from "react";
 import { ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { getErrorMessage, logError } from "@/src/api/errors";
+import { getErrorCode, getErrorMessage, logError } from "@/src/api/errors";
 import RemoteImage from "@/src/components/ui/RemoteImage";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLanguage } from "@/src/context/LangaugeContext";
@@ -15,6 +15,7 @@ import * as userService from "@/src/services/userService";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { AppStackParamList } from "@/src/types/navigation";
+import { IMAGE_PICKER_OPTIONS, isTooLarge, toUploadSource } from "@/src/utils/upload";
 import { validateEmail, validateName, validatePhone } from "@/src/utils/validation";
 
 const PROVIDER_NAMES = { GOOGLE: "Google", KAKAO: "Kakao", LOCAL: "" } as const;
@@ -43,19 +44,19 @@ export default function EditProfileScreen() {
     const pickPhoto = async () => {
         if (busy) return;
         try {
-            const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], quality: 0.8 });
+            const res = await ImagePicker.launchImageLibraryAsync(IMAGE_PICKER_OPTIONS);
             if (res.canceled) return;
+            const asset = toUploadSource(res.assets[0]);
+            if (isTooLarge(asset)) { alert(t.errorCodes.FILE_TOO_LARGE); return; }
             setBusy("photo");
-            const asset = res.assets[0];
-            const url = await userService.uploadProfileImage({
-                uri: asset.uri, mimeType: asset.mimeType, fileName: asset.fileName,
-            });
+            const url = await userService.uploadProfileImage(asset);
             setPhoto(url);
             alert(t.editProfile.photoUpdated);
             await refreshUser();
         } catch (e) {
             logError("uploadProfileImage", e);
-            alert(getErrorMessage(e, t, t.editProfile.photoUploadFailed));
+            //an upload cut off mid-way has no error code: say the photo failed rather than "no connection"
+            alert(getErrorCode(e) ? getErrorMessage(e, t, t.editProfile.photoUploadFailed) : t.editProfile.photoUploadFailed);
         } finally {
             setBusy(null);
         }

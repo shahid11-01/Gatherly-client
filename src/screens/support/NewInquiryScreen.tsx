@@ -10,7 +10,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { describeError, isNotFound, logError } from "@/src/api/errors";
 import AdminHeader from "@/src/components/admin/AdminHeader";
 import TextField from "@/src/components/form/TextField";
-import { FilterChips } from "@/src/components/ui/Chip";
+import { FilterChipGroup } from "@/src/components/ui/FilterChip";
 import ErrorState from "@/src/components/ui/ErrorState";
 import { useToast } from "@/src/components/ui/Toast";
 import { useLanguage } from "@/src/context/LangaugeContext";
@@ -91,7 +91,7 @@ export default function NewInquiryScreen() {
             <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
                 <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
                     <Text style={styles.label}>{t.support.category}</Text>
-                    <FilterChips scroll={false} value={category} onChange={setCategory}
+                    <FilterChipGroup value={category} onChange={setCategory}
                         options={INQUIRY_CATEGORIES.map((c) => ({ value: c, label: t.inquiry.category[c] }))} />
 
                     <Text style={styles.label}>{t.support.event}</Text>

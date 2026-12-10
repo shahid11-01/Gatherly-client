@@ -11,6 +11,7 @@ import { getErrorMessage, logError } from "@/src/api/errors";
 import { useDataChanged } from "@/src/utils/dataEvents";
 import EventCard from "@/src/components/common/EventCard";
 import ErrorState from "@/src/components/ui/ErrorState";
+import { FilterChipRow } from "@/src/components/ui/FilterChip";
 import { EVENT_CATEGORIES } from "@/src/constants/categories";
 import { useAuth } from "@/src/context/AuthContext";
 import { useLanguage } from "@/src/context/LangaugeContext";
@@ -155,22 +156,8 @@ export default function HomeScreen() {
                     /* ---- Normal home ---- */
                     <>
                         <Text style={styles.section}>{t.home.categories}</Text>
-                        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>
-                            {CATEGORIES.map((c) => {
-                                const active = selected === c;
-                                return (
-                                    <TouchableOpacity
-                                        key={c ?? "ALL"}
-                                        style={[styles.chip, active && styles.chipActive]}
-                                        onPress={() => setSelected(c)}
-                                    >
-                                        <Text style={active ? styles.chipTextActive : styles.chipText}>
-                                            {c ? t.categories[c] : t.home.all}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </ScrollView>
+                        <FilterChipRow inset={0} style={{ marginBottom: Spacing.md }} value={selected} onChange={setSelected}
+                            options={CATEGORIES.map((c) => ({ value: c, label: c ? t.categories[c] : t.home.all }))} />
 
                         <Text style={styles.section}>{t.home.featuredEvents}</Text>
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: Spacing.md }}>
@@ -207,12 +194,5 @@ const styles = StyleSheet.create({
         borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, marginBottom: Spacing.lg,
     },
     section: { fontSize: 18, fontWeight: "700", marginBottom: 10, marginTop: 6 },
-    chip: {
-        paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, marginRight: 8,
-        borderWidth: 1, borderColor: Colors.light.border, backgroundColor: Colors.light.white,
-    },
-    chipActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-    chipText: { color: Colors.light.textBody },
-    chipTextActive: { color: Colors.light.white, fontWeight: "600" },
     empty: { color: Colors.light.muted, textAlign: "center", marginTop: 20 },
 });

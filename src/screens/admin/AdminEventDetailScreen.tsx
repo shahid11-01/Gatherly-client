@@ -11,7 +11,8 @@ import AdminHeader from "@/src/components/admin/AdminHeader";
 import DeletePreviewDialog from "@/src/components/admin/DeletePreviewDialog";
 import DateTimeField from "@/src/components/form/DateTimeField";
 import TextField from "@/src/components/form/TextField";
-import { FilterChips, StatusChip } from "@/src/components/ui/Chip";
+import { StatusChip } from "@/src/components/ui/Chip";
+import { FilterChipGroup } from "@/src/components/ui/FilterChip";
 import ErrorState from "@/src/components/ui/ErrorState";
 import RemoteImage from "@/src/components/ui/RemoteImage";
 import { Skeleton } from "@/src/components/ui/Skeleton";
@@ -259,7 +260,7 @@ export default function AdminEventDetailScreen() {
                             onChangeText={(description) => set({ description })} error={errors.description} />
 
                         <Text style={styles.label}>{t.adminEvents.category}</Text>
-                        <FilterChips scroll={false} value={form.category} onChange={(category) => set({ category })}
+                        <FilterChipGroup value={form.category} onChange={(category) => set({ category })}
                             options={EVENT_CATEGORIES.map((c) => ({ value: c, label: t.categories[c] }))} />
 
                         <Text style={styles.label}>{t.adminEvents.start}</Text>

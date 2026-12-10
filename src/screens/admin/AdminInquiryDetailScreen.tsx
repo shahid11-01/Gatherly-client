@@ -10,7 +10,8 @@ import { describeError, isNotFound, logError } from "@/src/api/errors";
 import AdminHeader from "@/src/components/admin/AdminHeader";
 import Avatar from "@/src/components/admin/Avatar";
 import TextField from "@/src/components/form/TextField";
-import { FilterChips, StatusChip } from "@/src/components/ui/Chip";
+import { StatusChip } from "@/src/components/ui/Chip";
+import { FilterChipGroup } from "@/src/components/ui/FilterChip";
 import ConfirmDialog from "@/src/components/ui/ConfirmDialog";
 import ErrorState from "@/src/components/ui/ErrorState";
 import { Skeleton } from "@/src/components/ui/Skeleton";
@@ -224,7 +225,7 @@ export default function AdminInquiryDetailScreen() {
                             <Text style={styles.cardTitle}>{t.adminInquiries.status}</Text>
                             {statusBusy && <ActivityIndicator color={Colors.light.primary} />}
                         </View>
-                        <FilterChips scroll={false} value={inquiry.status} onChange={changeStatus}
+                        <FilterChipGroup value={inquiry.status} onChange={changeStatus}
                             options={INQUIRY_STATUSES.map((s) => ({ value: s, label: t.inquiry.status[s] }))} />
                     </View>
 
@@ -244,7 +245,7 @@ export default function AdminInquiryDetailScreen() {
                             error={replyError}
                         />
                         <Text style={styles.label}>{t.adminInquiries.replyStatus}</Text>
-                        <FilterChips scroll={false} value={replyStatus} onChange={setReplyStatus}
+                        <FilterChipGroup value={replyStatus} onChange={setReplyStatus}
                             options={INQUIRY_STATUSES.map((s) => ({ value: s, label: t.inquiry.status[s] }))} />
                         <TouchableOpacity style={[styles.primaryBtn, sending && styles.btnDisabled]} onPress={sendReply}
                             disabled={sending} accessibilityRole="button">

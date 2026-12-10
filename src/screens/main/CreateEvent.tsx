@@ -5,7 +5,7 @@ import { useState } from "react";
 import { Image, ScrollView, StyleSheet, Text, TouchableOpacity } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 
-import { getErrorMessage, logError } from "@/src/api/errors";
+import { getErrorCode, getErrorMessage, logError } from "@/src/api/errors";
 import EventFormFields, { EventFormValues, validateEventForm } from "@/src/components/event/EventFormFields";
 import { useLanguage } from "@/src/context/LangaugeContext";
 import { fmt } from "@/src/localization";
@@ -15,7 +15,7 @@ import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { emitDataChanged } from "@/src/utils/dataEvents";
 import { toLocalDateTimeString } from "@/src/utils/date";
-import { UploadSource } from "@/src/utils/upload";
+import { IMAGE_PICKER_OPTIONS, isTooLarge, toUploadSource, UploadSource } from "@/src/utils/upload";
 
 const MAX_IMAGES = 5;
 
@@ -38,17 +38,16 @@ export default function CreateEvent() {
     const pickImages = async () => {
         try {
             const result = await ImagePicker.launchImageLibraryAsync({
-                mediaTypes: ["images"],
+                ...IMAGE_PICKER_OPTIONS,
                 allowsMultipleSelection: true,
                 selectionLimit: MAX_IMAGES,
-                quality: 0.8,
             });
             if (!result.canceled) {
-                setImages(
-                    result.assets
-                        .slice(0, MAX_IMAGES)
-                        .map((a) => ({ uri: a.uri, mimeType: a.mimeType, fileName: a.fileName })),
-                );
+                const picked = result.assets.slice(0, MAX_IMAGES).map(toUploadSource);
+                //files above the server limit would only fail after a long upload: drop them now
+                const fitting = picked.filter((a) => !isTooLarge(a));
+                if (fitting.length < picked.length) alert(t.errorCodes.FILE_TOO_LARGE);
+                setImages(fitting);
             }
         } catch (e) {
             logError("pickImages", e);
@@ -56,11 +55,14 @@ export default function CreateEvent() {
     };
 
     const handleCreate = async () => {
+        if (submitting) return;
         const invalid = validateEventForm(values, t);
         if (invalid || !values.category) {
             alert(invalid);
             return;
         }
+        //which step failed decides the message: a failed photo upload removes the event again
+        let step: "event" | "images" = "event";
         try {
             setSubmitting(true);
             const eventId = await eventService.createEvent({
@@ -72,6 +74,7 @@ export default function CreateEvent() {
                 maxParticipants: values.maxParticipants,
             });
             if (images.length > 0) {
+                step = "images";
                 try {
                     await imageService.uploadEventImages(eventId, images);
                 } catch (imgErr) {
@@ -96,7 +99,10 @@ export default function CreateEvent() {
             (navigation.getParent() ?? navigation).dispatch(action);
         } catch (e) {
             logError("createEvent", e);
-            alert(getErrorMessage(e, t, t.eventForm.createFailed));
+            //upload cut off (no server answer or no error code): say that the photos failed and nothing was saved
+            alert(step === "images" && !getErrorCode(e)
+                ? t.eventForm.imageUploadFailed
+                : getErrorMessage(e, t, t.eventForm.createFailed));
         } finally {
             setSubmitting(false);
         }
@@ -106,7 +112,7 @@ export default function CreateEvent() {
         <SafeAreaView style={styles.container} edges={["top"]}>
             <Text style={styles.header} accessibilityRole="header">{t.eventForm.screenTitle}</Text>
             <ScrollView style={styles.container} contentContainerStyle={{ padding: Spacing.lg, paddingTop: 0 }}>
-                <TouchableOpacity style={styles.photoBox} onPress={pickImages}>
+                <TouchableOpacity style={styles.photoBox} onPress={pickImages} disabled={submitting}>
                     {images.length > 0 ? (
                         <ScrollView horizontal>
                             {images.map((img) => (

@@ -2,6 +2,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { StyleSheet, Text, TextInput, TouchableOpacity, View } from "react-native";
 
 import DateTimeField from "@/src/components/form/DateTimeField";
+import { FilterChipGroup } from "@/src/components/ui/FilterChip";
 import { EVENT_CATEGORIES } from "@/src/constants/categories";
 import { useLanguage } from "@/src/context/LangaugeContext";
 import { fmt, Translation } from "@/src/localization";
@@ -53,20 +54,8 @@ export default function EventFormFields({ values, onChange }: EventFormFieldsPro
             />
 
             <Text style={styles.label}>{t.eventForm.category}</Text>
-            <View style={styles.chips}>
-                {EVENT_CATEGORIES.map((c) => {
-                    const selected = values.category === c;
-                    return (
-                        <TouchableOpacity
-                            key={c}
-                            style={[styles.chip, selected && styles.chipActive]}
-                            onPress={() => onChange({ category: c })}
-                        >
-                            <Text style={selected ? styles.chipTextActive : styles.chipText}>{t.categories[c]}</Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
+            <FilterChipGroup value={values.category} onChange={(category) => onChange({ category })}
+                options={EVENT_CATEGORIES.map((c) => ({ value: c, label: t.categories[c] }))} />
 
             <Text style={styles.label}>{t.eventForm.start}</Text>
             <DateTimeField value={values.startDate} onChange={(startDate) => onChange({ startDate })} />
@@ -95,14 +84,6 @@ const styles = StyleSheet.create({
         padding: 12, backgroundColor: Colors.light.background,
     },
     multiline: { height: 100, textAlignVertical: "top" },
-    chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-    chip: {
-        paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
-        borderWidth: 1, borderColor: Colors.light.border,
-    },
-    chipActive: { backgroundColor: Colors.light.primary, borderColor: Colors.light.primary },
-    chipText: { color: Colors.light.textBody },
-    chipTextActive: { color: Colors.light.white, fontWeight: "600" },
     stepper: {
         flexDirection: "row", alignItems: "center", justifyContent: "space-between",
         borderWidth: 1, borderColor: Colors.light.border, borderRadius: 10, padding: 12,

@@ -1,8 +1,34 @@
-// A picked image: expo-image-picker's ImagePickerAsset fits this shape (uri, mimeType, fileName).
+import { ImagePickerOptions } from "expo-image-picker";
+
+// A picked image: expo-image-picker's ImagePickerAsset fits this shape (uri, mimeType, fileName, fileSize).
 export interface UploadSource {
     uri: string;
     mimeType?: string | null;
     fileName?: string | null;
+    fileSize?: number | null;
+}
+
+// Same limit as the backend (spring.servlet.multipart.max-file-size): a bigger file is refused before
+// it is sent instead of after a long upload.
+export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+// Picker settings shared by every image upload. quality < 1 makes the picker re-encode JPEGs
+// (a typical phone photo shrinks several times), which keeps uploads short.
+// Resizing would need expo-image-manipulator, a native module that is not in this build.
+export const IMAGE_PICKER_OPTIONS: ImagePickerOptions = {
+    mediaTypes: ["images"],
+    quality: 0.7,
+    exif: false,
+};
+
+// expo-image-picker asset -> UploadSource
+export function toUploadSource(asset: UploadSource): UploadSource {
+    return { uri: asset.uri, mimeType: asset.mimeType, fileName: asset.fileName, fileSize: asset.fileSize };
+}
+
+// True when the picker reported a size above the upload limit (unknown sizes are left to the server)
+export function isTooLarge(source: UploadSource): boolean {
+    return typeof source.fileSize === "number" && source.fileSize > MAX_UPLOAD_BYTES;
 }
 
 const EXT_TO_MIME: Record<string, string> = {

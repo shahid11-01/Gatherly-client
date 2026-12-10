@@ -11,7 +11,8 @@ import AdminHeader from "@/src/components/admin/AdminHeader";
 import Avatar from "@/src/components/admin/Avatar";
 import DeletePreviewDialog from "@/src/components/admin/DeletePreviewDialog";
 import TextField from "@/src/components/form/TextField";
-import { FilterChips, StatusChip } from "@/src/components/ui/Chip";
+import { StatusChip } from "@/src/components/ui/Chip";
+import { FilterChipGroup } from "@/src/components/ui/FilterChip";
 import ErrorState from "@/src/components/ui/ErrorState";
 import { Skeleton } from "@/src/components/ui/Skeleton";
 import { useToast } from "@/src/components/ui/Toast";
@@ -226,7 +227,7 @@ export default function AdminUserDetailScreen() {
                         {isSelf ? (
                             <Text style={styles.hint}>{t.adminUsers.selfLocked}</Text>
                         ) : (
-                            <FilterChips scroll={false} value={form.role} onChange={(role) => set({ role })} options={[
+                            <FilterChipGroup value={form.role} onChange={(role) => set({ role })} options={[
                                 { value: "USER", label: t.adminUsers.roleUser },
                                 { value: "ADMIN", label: t.adminUsers.roleAdmin },
                             ]} />

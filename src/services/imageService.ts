@@ -1,4 +1,4 @@
-import api from "../api/axios";
+import api, { UPLOAD_TIMEOUT_MS } from "../api/axios";
 import { EventImageResponse } from "../types/event";
 import { toUploadFile, UploadSource } from "../utils/upload";
 
@@ -9,8 +9,9 @@ export async function uploadEventImages(eventId: number, images: UploadSource[])
         formData.append("images", toUploadFile(image, `image_${index}.jpg`));
     });
 
+    //no Content-Type here: React Native adds "multipart/form-data; boundary=..." (see api/axios.ts)
     const response = await api.post<EventImageResponse[]>(`/event/${eventId}/images`, formData, {
-        headers: { "Content-Type": "multipart/form-data" },
+        timeout: UPLOAD_TIMEOUT_MS,
     });
     return response.data;
 }
