@@ -1,9 +1,24 @@
-import { API_URL } from "../constants/app";
+import { API_ORIGIN } from "../constants/app";
 import type { EventResponse } from "../types/event";
 
-// Backend origin (API_URL without the trailing "/api"), e.g. http://10.0.2.2:9698.
-// Uploaded files are served from <origin>/image/**, outside /api.
-export const SERVER_ORIGIN = API_URL.replace(/\/api$/, "");
+// Backend origin (API_URL without the trailing "/api"). Uploaded files are served from <origin>/image/**.
+export const SERVER_ORIGIN = API_ORIGIN;
+
+// Hosts that only mean "this machine" (or the Android emulator's alias for the computer). A URL on one of them
+// that differs from the API origin cannot be loaded from this device, so it is rewritten to the API origin.
+const LOCAL_HOSTS = new Set(["10.0.2.2", "localhost", "127.0.0.1", "0.0.0.0", "::1", "[::1]"]);
+
+function isLocalHost(host: string): boolean {
+    const h = host.toLowerCase();
+    return LOCAL_HOSTS.has(h) || h.startsWith("127.");
+}
+
+// "http://user@Host:9698" -> "host"; "[::1]:9698" -> "[::1]"
+function hostOf(authority: string): string {
+    const noUser = authority.slice(authority.lastIndexOf("@") + 1);
+    if (noUser.startsWith("[")) return noUser.slice(0, noUser.indexOf("]") + 1);
+    return noUser.split(":")[0];
+}
 
 const IMAGE_PATH = "/image/";
 
@@ -28,20 +43,27 @@ export function encodeImagePath(path: string): string {
 }
 
 // Turns whatever the backend returned for an image into a URL this device can load.
-// - "/image/..." (relative)                        -> SERVER_ORIGIN + path
-// - "http://<any host>/image/..."                  -> SERVER_ORIGIN + path, so a backend `global.var.domain`
-//   that does not match how this device reaches the server (localhost, LAN IP, 10.0.2.2) still works
-// - a server file path such as "C:\dir/image/..."  -> SERVER_ORIGIN + "/image/..."
-// - file://, content://, data:, and external URLs (e.g. a Google avatar) are returned unchanged
-export function resolveImageUrl(raw: string | null | undefined): string | null {
-    const value = raw?.trim();
+// - "/image/..." (relative path)                      -> API origin + path
+// - absolute URL on 10.0.2.2 / localhost / 127.0.0.1  -> API origin + path, when that origin is not the API origin
+//   (e.g. a server still configured for the emulator, seen from a real phone)
+// - absolute URL on any other host                    -> kept (production domain, CDN, Google avatar, ...)
+// - a server file path such as "C:\dir/image/..."      -> API origin + "/image/..."
+// - file://, content://, data:, blob:, ... (local)    -> unchanged
+// "/image/..." paths are percent-encoded once and duplicate slashes collapsed.
+export function resolveImageUrl(urlOrPath: string | null | undefined): string | null {
+    const value = urlOrPath?.trim();
     if (!value) return null;
     if (/^(file|content|data|blob|asset|ph):/i.test(value)) return value;
 
-    const absolute = /^https?:\/\/[^/]+(\/.*)?$/i.exec(value);
+    const absolute = /^(https?):\/\/([^/?#]+)(.*)$/i.exec(value);
     if (absolute) {
-        const path = (absolute[1] ?? "").replace(/\/{2,}/g, "/");
-        return path.startsWith(IMAGE_PATH) ? `${SERVER_ORIGIN}${encodeImagePath(path)}` : value;
+        const [, scheme, authority, rest] = absolute;
+        const origin = `${scheme.toLowerCase()}://${authority}`;
+        const replace = SERVER_ORIGIN !== "" && isLocalHost(hostOf(authority)) && origin.toLowerCase() !== SERVER_ORIGIN.toLowerCase();
+        const base = replace ? SERVER_ORIGIN : origin;
+        const path = rest.replace(/\/{2,}/g, "/");
+        if (path.startsWith(IMAGE_PATH)) return `${base}${encodeImagePath(path)}`;
+        return replace ? `${base}${path}` : value;
     }
 
     const normalized = value.replace(/\\/g, "/").replace(/\/{2,}/g, "/");
