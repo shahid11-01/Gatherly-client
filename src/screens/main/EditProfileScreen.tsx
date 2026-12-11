@@ -15,7 +15,7 @@ import * as userService from "@/src/services/userService";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { AppStackParamList } from "@/src/types/navigation";
-import { IMAGE_PICKER_OPTIONS, isTooLarge, toUploadSource } from "@/src/utils/upload";
+import { IMAGE_PICKER_OPTIONS, toUploadSource, withinUploadLimit } from "@/src/utils/upload";
 import { validateEmail, validateName, validatePhone } from "@/src/utils/validation";
 
 const PROVIDER_NAMES = { GOOGLE: "Google", KAKAO: "Kakao", LOCAL: "" } as const;
@@ -46,8 +46,8 @@ export default function EditProfileScreen() {
         try {
             const res = await ImagePicker.launchImageLibraryAsync(IMAGE_PICKER_OPTIONS);
             if (res.canceled) return;
-            const asset = toUploadSource(res.assets[0]);
-            if (isTooLarge(asset)) { alert(t.errorCodes.FILE_TOO_LARGE); return; }
+            const { fitting: [asset] } = await withinUploadLimit([toUploadSource(res.assets[0])]);
+            if (!asset) { alert(t.errorCodes.FILE_TOO_LARGE); return; }
             setBusy("photo");
             const url = await userService.uploadProfileImage(asset);
             setPhoto(url);

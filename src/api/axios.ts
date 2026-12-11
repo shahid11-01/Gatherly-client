@@ -7,6 +7,7 @@ const TIMEOUT_MS = 10000;
 // Image uploads get much longer. On Android React Native turns the axios timeout into OkHttp's total
 // call timeout, so the 10 s default cut slow uploads off mid-body: the app saw ERR_NETWORK and the
 // server logged "Failed to parse multipart servlet request" (ClientAbortException / EOFException).
+// Also the per-photo limit for native uploads (services/imageService.ts).
 export const UPLOAD_TIMEOUT_MS = 120000;
 
 // Endpoints the backend leaves open. They must never carry the access token
@@ -141,6 +142,25 @@ function shouldRefresh(status: number | undefined, config: RetriableConfig): boo
         return token !== null && isJwtExpired(token);
     }
     return false;
+}
+
+// Access token for requests sent outside axios (native file uploads, see services/imageService.ts):
+// refreshed first when it is expired, or when `force` is set (after the server rejected it).
+// Returns null when there is no session.
+export async function getFreshAccessToken(force = false): Promise<string | null> {
+    const token = await getAccessToken();
+    if (!force && token && !isJwtExpired(token)) return token;
+    try {
+        return await refreshAccessToken();
+    } catch {
+        //session over (AuthContext already notified) or offline: let the request fail on its own
+        return force ? null : token;
+    }
+}
+
+// Same rule as the response interceptor, for callers that only know the status and the token they sent.
+export function shouldRefreshFor(status: number, token: string | null): boolean {
+    return status === 401 || (status === 403 && token !== null && isJwtExpired(token));
 }
 
 // ---- interceptors ----

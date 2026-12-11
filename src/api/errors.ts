@@ -2,10 +2,35 @@ import { isAxiosError } from "axios";
 
 import type { Translation } from "../localization";
 
+// A failed request that did not go through axios (native file upload).
+// status undefined = no answer from the server (network error, timeout); code = backend ErrorCode name.
+export class UploadError extends Error {
+    constructor(
+        readonly status: number | undefined,
+        readonly code: string | undefined,
+        message = status === undefined ? "network error" : `HTTP ${status}`,
+    ) {
+        super(message);
+        this.name = "UploadError";
+    }
+}
+
+// Backend ErrorResponse body -> its code, if any
+export function parseErrorCode(body: string | null | undefined): string | undefined {
+    if (!body) return undefined;
+    try {
+        const data = JSON.parse(body) as { code?: unknown };
+        return typeof data.code === "string" && data.code ? data.code : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 // Backend ErrorResponse: { status, message, timestamp, code }. `code` is a stable ErrorCode name
 // (e.g. "HOST_CANNOT_REQUEST") that maps to t.errorCodes; `message` is the server's Korean default text
 // and is never shown in the app, because it does not follow the chosen language.
 export function getErrorCode(error: unknown): string | undefined {
+    if (error instanceof UploadError) return error.code;
     if (!isAxiosError(error)) return undefined;
     const data = error.response?.data;
     if (data && typeof data === "object" && "code" in data && typeof data.code === "string" && data.code) {
@@ -27,10 +52,12 @@ export function getErrorMessage(error: unknown, t: Translation, fallback: string
     const byCode = codeMessage(error, t);
     if (byCode) return byCode;
     if (isAxiosError(error) && !error.response) return t.errors.network;
+    if (error instanceof UploadError && error.status === undefined) return t.errors.network;
     return fallback;
 }
 
 export function getStatus(error: unknown): number | undefined {
+    if (error instanceof UploadError) return error.status;
     return isAxiosError(error) ? error.response?.status : undefined;
 }
 
@@ -45,6 +72,8 @@ export function logError(context: string, error: unknown): void {
     if (isAxiosError(error)) {
         const method = error.config?.method?.toUpperCase() ?? "";
         console.log(`[${context}] ${method} ${error.config?.url ?? ""} -> ${error.response?.status ?? error.code ?? "network error"}`);
+    } else if (error instanceof UploadError) {
+        console.log(`[${context}] upload -> ${error.status ?? "network error"} ${error.code ?? ""}`);
     } else if (error instanceof Error) {
         console.log(`[${context}] ${error.message}`);
     } else {

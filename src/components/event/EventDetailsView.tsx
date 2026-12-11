@@ -3,13 +3,14 @@ import { useNavigation } from "@react-navigation/native";
 import { ReactNode } from "react";
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-import RemoteImage from "@/src/components/ui/RemoteImage";
+import PhotoGallery from "@/src/components/event/PhotoGallery";
 import { useLanguage } from "@/src/context/LangaugeContext";
 import { fmt } from "@/src/localization";
 import { Colors } from "@/src/theme/colors";
 import { Spacing } from "@/src/theme/spacing";
 import { EventResponse } from "@/src/types/event";
 import { formatDateTime } from "@/src/utils/date";
+import { eventPhotos } from "@/src/utils/imageUrl";
 
 interface EventDetailsViewProps {
     event: EventResponse;
@@ -27,13 +28,15 @@ export default function EventDetailsView({ event, isHost = false, footer }: Even
     const max = event.maxParticipants;
     const pct = max ? Math.min(100, (filled / max) * 100) : 0;
     const left = Math.max(0, max - filled);
-    const hero = event.imageUrls?.[0];
+    //every photo, in order (1600 px display size, falling back to the original for older photos)
+    const photos = eventPhotos(event);
 
     return (
         <View style={styles.container}>
             <ScrollView>
                 <View>
-                    <RemoteImage uri={hero} style={styles.hero} fallbackStyle={styles.heroPlaceholder} />
+                    {/* keyed by event: opening another event starts again at its first photo */}
+                    <PhotoGallery key={event.eventId} photos={photos} />
                     <TouchableOpacity style={styles.back} onPress={() => navigation.goBack()}>
                         <Ionicons name="arrow-back" size={22} color={Colors.light.white} />
                     </TouchableOpacity>
@@ -74,8 +77,6 @@ export default function EventDetailsView({ event, isHost = false, footer }: Even
 
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: Colors.light.background },
-    hero: { width: "100%", height: 240 },
-    heroPlaceholder: { backgroundColor: Colors.light.border },
     back: { position: "absolute", top: 40, left: 16, backgroundColor: "rgba(0,0,0,0.4)", borderRadius: 20, padding: 8 },
     category: { color: Colors.light.primary, fontWeight: "700" },
     title: { fontSize: 24, fontWeight: "800", marginVertical: 6 },

@@ -207,7 +207,7 @@ export default function AdminEventDetailScreen() {
                     {(event.images ?? []).length > 0 ? (
                         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.photos}>
                             {(event.images ?? []).map((img) => (
-                                <RemoteImage key={img.id} uri={img.url} style={styles.photo} fallbackStyle={styles.photoFallback}
+                                <RemoteImage key={img.id} uri={img.displayUrl || img.url} style={styles.photo} fallbackStyle={styles.photoFallback}
                                     fallback={<Ionicons name="image-outline" size={28} color={Colors.light.muted} />} />
                             ))}
                         </ScrollView>

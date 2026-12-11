@@ -96,7 +96,7 @@ export function normalizeUserDetail(value: unknown): AdminUserDetail {
 }
 
 function normalizeImage(r: Raw): EventImageResponse {
-    return { id: num(r.id), url: str(r.url) };
+    return { id: num(r.id), url: str(r.url), displayUrl: strOrNull(r.displayUrl), thumbnailUrl: strOrNull(r.thumbnailUrl) };
 }
 
 export function normalizeEvent(r: Raw): AdminEvent {

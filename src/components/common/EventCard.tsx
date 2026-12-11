@@ -7,6 +7,7 @@ import { fmt } from "@/src/localization";
 import { Colors } from "@/src/theme/colors";
 import { EventResponse } from "@/src/types/event";
 import { formatEventDate } from "@/src/utils/date";
+import { eventDisplayImage, eventThumbnail } from "@/src/utils/imageUrl";
 
 type Props = {
     event: EventResponse;
@@ -16,13 +17,15 @@ type Props = {
 
 export default function EventCard({ event, variant = "list", onPress }: Props) {
     const { t, locale } = useLanguage();
-    const image = event.imageUrls?.[0];
+    //list rows (64 px) use the small thumbnail; the featured card is ~300x180 dp (about 900 px wide on a
+    //3x screen), where a 400 px thumbnail would look blurry, so it uses the 1600 px detail image
+    const thumbnail = eventThumbnail(event);
     const category = t.categories[event.category] ?? event.category;
 
     if (variant === "featured") {
         return (
             <TouchableOpacity style={styles.featuredCard} activeOpacity={0.9} onPress={onPress}>
-                <RemoteImage uri={image} style={styles.featuredImage} fallbackStyle={styles.placeholder} />
+                <RemoteImage uri={eventDisplayImage(event)} style={styles.featuredImage} fallbackStyle={styles.placeholder} />
                 <View style={styles.overlay}>
                     <View style={styles.badge}>
                         <Text style={styles.badgeText}>{category}</Text>
@@ -39,7 +42,7 @@ export default function EventCard({ event, variant = "list", onPress }: Props) {
 
     return (
         <TouchableOpacity style={styles.listCard} activeOpacity={0.9} onPress={onPress}>
-            <RemoteImage uri={image} style={styles.listImage} fallbackStyle={styles.placeholder} />
+            <RemoteImage uri={thumbnail} style={styles.listImage} fallbackStyle={styles.placeholder} />
             <View style={{ flex: 1 }}>
                 <Text style={styles.listCategory}>{category}</Text>
                 <Text style={styles.listTitle} numberOfLines={1}>{event.title}</Text>
