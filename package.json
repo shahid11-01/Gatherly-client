@@ -8,7 +8,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "check:i18n": "node scripts/check-i18n.js"
+    "check:i18n": "node scripts/check-i18n.js",
+    "check:app-config": "node scripts/check-app-config.js"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

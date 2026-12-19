@@ -37,8 +37,16 @@ export const API_URL = resolveApiUrl(process.env.EXPO_PUBLIC_API_URL);
 export const API_ORIGIN = API_URL.replace(/\/api$/, "");
 
 // Google OAuth *Web* client ID (public, not a secret). The backend verifies ID tokens against this same value
-// (google.client-id in the server's application.properties), so both must stay in sync.
+// (GOOGLE_CLIENT_ID / google.client-id on the server), so both must stay in sync.
 // The Android OAuth client (package + SHA-1) must live in the same Google Cloud project.
-const DEFAULT_GOOGLE_WEB_CLIENT_ID = "237759734403-s1jjqmlk7cc98iaa6v4hu9p9sp8qo37e.apps.googleusercontent.com";
+// Set EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID in .env (development) or the EAS environment (preview/production);
+// app.config.ts stops preview/production builds when it is missing.
+function resolveGoogleWebClientId(raw: string | undefined): string {
+    const value = raw?.trim() ?? "";
+    if (!value) {
+        console.warn("[config] EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID is not set; Google sign-in will fail.");
+    }
+    return value;
+}
 
-export const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim() || DEFAULT_GOOGLE_WEB_CLIENT_ID;
+export const GOOGLE_WEB_CLIENT_ID = resolveGoogleWebClientId(process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID);
