@@ -20,7 +20,7 @@ const FAKE = {
     KAKAO_NATIVE_APP_KEY: "0123456789abcdef0123456789abcdef",
     EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: "fake-client.apps.googleusercontent.com",
 };
-const VARS = ["APP_ENV", "EAS_BUILD_PROFILE", "KAKAO_NATIVE_APP_KEY", "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID", "EXPO_PUBLIC_API_URL"];
+const VARS = ["APP_ENV", "EAS_BUILD_PROFILE", "EXPO_NO_DOTENV", "EAS_BUILD", "KAKAO_NATIVE_APP_KEY", "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID", "EXPO_PUBLIC_API_URL"];
 
 // Loads app.config.ts with exactly these variables; returns the config or the thrown error
 function loadWith(env) {
@@ -60,6 +60,11 @@ const CASES = [
     ["EAS_BUILD_PROFILE=preview with http", { EAS_BUILD_PROFILE: "preview", ...FAKE, EXPO_PUBLIC_API_URL: "http://api.gatherly.test" }, "error", "must start with https://"],
     ["development with emulator http", { APP_ENV: "development", ...FAKE, EXPO_PUBLIC_API_URL: "http://10.0.2.2:9698" }, "ok"],
     ["development without URL", { APP_ENV: "development", ...FAKE }, "ok"],
+    // eas-cli evaluates the config locally with EXPO_NO_DOTENV=1 before it loads the EAS environment: warn only
+    ["eas-cli local eval, preview, nothing set", { APP_ENV: "preview", EXPO_NO_DOTENV: "1" }, "ok"],
+    // The EAS build worker (EAS_BUILD=true) stays strict, also with EXPO_NO_DOTENV
+    ["EAS worker, preview, nothing set", { APP_ENV: "preview", EXPO_NO_DOTENV: "1", EAS_BUILD: "true" }, "error", "KAKAO_NATIVE_APP_KEY is not set"],
+    ["EAS worker, production with http", { APP_ENV: "production", EAS_BUILD: "true", ...FAKE, EXPO_PUBLIC_API_URL: "http://api.gatherly.test" }, "error", "must start with https://"],
 ];
 
 let failed = 0;

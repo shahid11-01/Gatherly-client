@@ -22,6 +22,14 @@ function resolveAppEnv(): AppEnv {
 const APP_ENV = resolveAppEnv();
 const IS_RELEASE = APP_ENV !== "development";
 
+// eas-cli (build, credentials, env:*) runs `expo config` locally with EXPO_NO_DOTENV=1, and does it once BEFORE it
+// has loaded the EAS environment variables (it needs the projectId from this config to fetch them). Throwing there
+// aborts every eas command with only "expo config --json exited with non-zero code: 1". So during that local
+// eas-cli evaluation we only warn; the native build on the EAS worker (EAS_BUILD=true) and local
+// prebuild / run:android stay strict, and they are where the values actually get baked into the app.
+const IS_EAS_CLI_LOCAL_EVAL = !!process.env.EXPO_NO_DOTENV && process.env.EAS_BUILD !== "true";
+const STRICT = IS_RELEASE && !IS_EAS_CLI_LOCAL_EVAL;
+
 // optionalInDevelopment: may be unset locally (no warning), but must be valid when set
 // releaseValid/releaseFormat: stricter rule for preview/production builds (checked on top of `valid`)
 type Check = {
@@ -77,11 +85,16 @@ function readEnv(): Record<string, string | undefined> {
     }
     if (problems.length > 0) {
         const header = `[app.config] ${APP_ENV} build:`;
-        if (IS_RELEASE) {
+        if (STRICT) {
             throw new Error(
                 `${header} missing or invalid environment variables:\n${problems.join("\n")}\n` +
                 `Set them in the EAS "${APP_ENV}" environment (eas env:set, see KAKAO_SETUP_CHECKLIST.md).`,
             );
+        }
+        if (IS_RELEASE) {
+            // eas-cli local evaluation (see IS_EAS_CLI_LOCAL_EVAL): the EAS build worker re-checks strictly
+            console.warn(`${header} not checked yet (eas-cli has not loaded the EAS "${APP_ENV}" environment):\n${problems.join("\n")}`);
+            return values;
         }
         // Development: Metro and an installed dev client still work; only a new native build would lack Kakao.
         console.warn(`${header} using fallbacks for:\n${problems.join("\n")}\nSet them in .env (see .env.example).`);
